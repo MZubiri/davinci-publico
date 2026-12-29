@@ -1,0 +1,233 @@
+---
+import "@fontsource-variable/source-sans-3/index.css";
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Administración · Grupo Da Vinci</title>
+  </head>
+  <body>
+    <header>
+      <img width="42" alt="" src={import.meta.env.BASE_URL + "marca.svg"} />
+      <strong>GRUPO DA VINCI</strong>
+      <span>Administración</span>
+      <a href={import.meta.env.BASE_URL} target="_blank">
+        Ver web ↗
+      </a>
+      <button hidden id="exit">
+        Salir
+      </button>
+    </header>
+    <main>
+      <form id="login" hidden>
+        <h1>Iniciar sesión</h1>
+        <label>
+          Correo
+          <input type="email" autocomplete="username" required />
+        </label>
+        <label>
+          Contraseña
+          <input type="password" autocomplete="current-password" required />
+        </label>
+        <button>Ingresar</button>
+      </form>
+      <p id="status" role="status">
+        Cargando panel…
+      </p>
+      <div id="workspace" hidden>
+        <aside>
+          <b>SECCIONES</b>
+          <nav></nav>
+        </aside>
+        <form id="editor">
+          <h1></h1>
+          <div id="fields"></div>
+          <button type="button" id="add">
+            + Agregar elemento
+          </button>
+          <div class="actions">
+            <button id="save">Publicar cambios</button>
+            <button type="button" id="preview">
+              Vista previa
+            </button>
+            <button type="button" id="undo">
+              Descartar
+            </button>
+          </div>
+          <p id="feedback" role="status"></p>
+        </form>
+      </div>
+      <dialog>
+        <button id="close">Cerrar vista previa</button>
+        <iframe
+          title="Vista previa"
+          data-site={import.meta.env.BASE_URL}
+        ></iframe>
+      </dialog>
+    </main>
+    <script>
+      import "../admin";
+    </script>
+  </body>
+</html>
+<style is:global>
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    background: #f2f6fb;
+    color: #102d56;
+    font:
+      18px "Source Sans 3 Variable",
+      sans-serif;
+  }
+  header,
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  header {
+    background: #102d56;
+    color: white;
+    padding: 16px 5%;
+  }
+  header a {
+    margin-left: auto;
+    color: white;
+  }
+  main {
+    width: min(1080px, 92%);
+    margin: 32px auto;
+  }
+  #workspace:not([hidden]) {
+    display: grid;
+    grid-template-columns: 215px 1fr;
+    gap: 24px;
+  }
+  aside,
+  form {
+    background: white;
+    padding: 25px;
+    align-self: start;
+    border-top: 4px solid #0074ba;
+    min-width: 0;
+  }
+  #login {
+    max-width: 430px;
+    margin: auto;
+  }
+  h1 {
+    margin: 0 0 15px;
+    font-size: 30px;
+  }
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+    padding: 10px;
+    border: 1px solid #b5c8d9;
+    border-radius: 4px;
+    background: white;
+  }
+  button {
+    cursor: pointer;
+    font-weight: 650;
+    color: #102d56;
+  }
+  button:hover,
+  nav .active,
+  #save,
+  #login button {
+    background: #0068aa;
+    color: white;
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: wait;
+  }
+  nav button {
+    width: 100%;
+    text-align: left;
+    border: none;
+  }
+  nav {
+    margin-top: 15px;
+  }
+  label {
+    display: block;
+    font-weight: 650;
+    margin-bottom: 16px;
+  }
+  input,
+  textarea,
+  select {
+    width: 100%;
+    display: block;
+    margin-top: 4px;
+    font-weight: 400;
+  }
+  textarea {
+    min-height: 100px;
+  }
+  fieldset {
+    min-width: 0;
+    border: 0;
+    padding: 0;
+    margin: 0 0 22px;
+  }
+  legend {
+    font-weight: bold;
+    color: #0074ba;
+    margin-bottom: 10px;
+  }
+  .actions {
+    border-top: 1px solid #ccd9e6;
+    padding-top: 18px;
+    margin-top: 18px;
+  }
+  dialog {
+    width: 96vw;
+    height: 94vh;
+    border: none;
+  }
+  iframe {
+    width: 100%;
+    height: calc(100% - 54px);
+    border: none;
+  }
+  #feedback,
+  #status {
+    font-weight: 650;
+  }
+  #feedback {
+    color: #8c3900;
+  }
+  @media (max-width: 720px) {
+    #workspace:not([hidden]) {
+      display: block;
+    }
+    aside {
+      margin-bottom: 12px;
+    }
+    nav {
+      display: flex;
+      overflow: auto;
+    }
+    aside,
+    form {
+      padding: 16px;
+    }
+    header span {
+      display: none;
+    }
+  }
+</style>

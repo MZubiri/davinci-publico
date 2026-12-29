@@ -50,7 +50,12 @@ const benefits = [
     <header>
       <div class="wrap flex items-center justify-between">
         <a href="#inicio" class="brand flex items-center">
-          <img src={import.meta.env.BASE_URL + "marca.svg"} width="55" height="55" alt="" />
+          <img
+            src={import.meta.env.BASE_URL + "marca.svg"}
+            width="55"
+            height="55"
+            alt=""
+          />
           <span>
             GRUPO<strong>DA VINCI</strong>
           </span>
@@ -223,7 +228,11 @@ const benefits = [
             <a href={url}>{link} ↗</a>
           </details>
         ))}
-        <a class="mt-6" href={import.meta.env.BASE_URL + "practica.pdf"} download>
+        <a
+          class="mt-6"
+          href={import.meta.env.BASE_URL + "practica.pdf"}
+          download
+        >
           <BookOpen /> Descargar práctica de matemática con soluciones (PDF)
         </a>
       </section>
@@ -251,7 +260,7 @@ const benefits = [
               ),
             )}
           </ol>
-          <details>
+          <details hidden={Boolean(import.meta.env.PUBLIC_SUPABASE_URL)}>
             <summary>Ver datos de Yape y BCP</summary>
             <p>Yape: 984 376 005 · Kevin Fonseca</p>
             <p>BCP: 19101822412019 · Kevin Fonseca Guerrero</p>
@@ -356,6 +365,8 @@ const benefits = [
       </svg>
     </a>
     <script>
+      import { hydrate } from "../cms";
+      hydrate().catch(() => console.warn("Se muestra la versión estática."));
       const toggle = document.querySelector("#toggle")!;
       const nav = document.querySelector("nav")!;
       function menu(open: boolean) {

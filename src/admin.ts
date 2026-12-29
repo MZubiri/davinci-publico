@@ -1,0 +1,313 @@
+import { createClient } from "@supabase/supabase-js";
+import {
+  defaults,
+  endpoint,
+  key,
+  render,
+  valid,
+  multiple,
+  urls,
+  type Row,
+} from "./cms";
+const db = endpoint && key ? createClient(endpoint, key) : null;
+const get = <T extends HTMLElement = HTMLElement>(selector: string) =>
+  document.querySelector<T>(selector)!;
+const login = get<HTMLFormElement>("#login"),
+  editor = get<HTMLFormElement>("#editor"),
+  status = get("#status"),
+  feedback = get("#feedback"),
+  dialog = get<HTMLDialogElement>("dialog"),
+  frame = get<HTMLIFrameElement>("iframe");
+const data = structuredClone(defaults),
+  revisions: Record<string, number> = {};
+let section = "",
+  draft: Row[] = [],
+  dirty = false,
+  busy = false;
+const adminOnly = ["Pagos", "Contacto"];
+function lock(value: boolean) {
+  busy = value;
+  get("#workspace").inert = value;
+}
+function draw() {
+  get("#editor h1").textContent = section;
+  get("#add").hidden = !multiple.includes(section) || draft.length >= 60;
+  const fields = get("#fields");
+  fields.replaceChildren();
+  draft.forEach((row, index) => {
+    const group = document.createElement("fieldset");
+    if (draft.length > 1) {
+      const legend = document.createElement("legend");
+      legend.textContent = "Elemento " + (index + 1);
+      group.append(legend);
+    }
+    for (const field of Object.keys(defaults[section][0])) {
+      const label = document.createElement("label");
+      label.textContent = field;
+      const input =
+        field === "Nivel"
+          ? document.createElement("select")
+          : ["Descripción", "Respuesta", "Presencial", "Virtual"].includes(
+                field,
+              )
+            ? document.createElement("textarea")
+            : document.createElement("input");
+      if (input instanceof HTMLSelectElement)
+        for (const n of ["Primaria", "Secundaria", "Preuniversitario"])
+          input.add(new Option(n, n));
+      else {
+        input.maxLength = 1500;
+        if (input instanceof HTMLInputElement && urls.includes(field)) {
+          input.type = "url";
+          input.placeholder = "https://…";
+        }
+      }
+      input.value = row[field];
+      input.required = defaults[section][0][field] !== "";
+      input.oninput = () => {
+        row[field] = input.value;
+        dirty = true;
+        feedback.textContent = "";
+      };
+      label.append(input);
+      group.append(label);
+      if (["Foto", "QR", "PDF"].includes(field) && db) {
+        const file = document.createElement("input");
+        file.type = "file";
+        file.accept =
+          field === "PDF"
+            ? "application/pdf"
+            : "image/png,image/jpeg,image/webp";
+        file.setAttribute("aria-label", "Subir " + field);
+        file.onchange = async () => {
+          const f = file.files?.[0];
+          if (!f) return;
+          if (f.size > 5242880 || !file.accept.split(",").includes(f.type)) {
+            feedback.textContent =
+              "Formato no permitido o archivo mayor a 5 MB.";
+            file.value = "";
+            return;
+          }
+          lock(true);
+          feedback.textContent = "Subiendo archivo público…";
+          try {
+            const bucket = db.storage.from("web-media"),
+              path =
+                section +
+                "/" +
+                crypto.randomUUID() +
+                "." +
+                f.type.split("/")[1];
+            const { error } = await bucket.upload(path, f);
+            if (error) throw error;
+            row[field] = input.value = bucket.getPublicUrl(path).data.publicUrl;
+            dirty = true;
+            feedback.textContent =
+              "Archivo subido. Publica para mostrarlo en la web.";
+          } catch {
+            feedback.textContent = "No se pudo subir el archivo.";
+          } finally {
+            lock(false);
+            file.value = "";
+          }
+        };
+        group.append(file);
+      }
+    }
+    if (multiple.includes(section) && draft.length > 1) {
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Quitar elemento";
+      remove.onclick = () => {
+        draft.splice(index, 1);
+        dirty = true;
+        draw();
+      };
+      group.append(remove);
+    }
+    fields.append(group);
+  });
+}
+function openSection(name: string) {
+  if (busy || (dirty && !confirm("¿Descartar los cambios sin publicar?")))
+    return;
+  section = name;
+  draft = structuredClone(data[name]);
+  dirty = false;
+  feedback.textContent = "";
+  document
+    .querySelectorAll("nav button")
+    .forEach((b) => b.classList.toggle("active", b.textContent === name));
+  draw();
+}
+function check() {
+  if (!editor.reportValidity()) return false;
+  if (!valid(section, draft)) {
+    feedback.textContent =
+      "Revisa los campos. Usa enlaces HTTPS y celulares de 9 dígitos sin espacios.";
+    return false;
+  }
+  return true;
+}
+get("#add").onclick = () => {
+  draft.push(
+    Object.fromEntries(
+      Object.keys(defaults[section][0]).map((k) => [
+        k,
+        k === "Nivel" ? "Primaria" : "",
+      ]),
+    ),
+  );
+  dirty = true;
+  draw();
+};
+get("#undo").onclick = () => openSection(section);
+get("#preview").onclick = () => {
+  if (!check()) return;
+  frame.onload = () => {
+    const doc = frame.contentDocument!;
+    render(doc, { ...data, [section]: draft });
+    const targets: Record<string, string> = {
+      Beneficios: ".benefits",
+      Programas: "#programas",
+      Modalidades: ".modes",
+      Nosotros: "#nosotros",
+      Comunidad: "#comunidad",
+      Recursos: "#comunidad",
+      Pagos: "#pagos",
+      Preguntas: "#aula",
+      Contacto: "footer",
+    };
+    doc.querySelector(targets[section] || "header")?.scrollIntoView();
+  };
+  frame.src = frame.dataset.site!;
+  dialog.showModal();
+};
+get("#close").onclick = () => dialog.close();
+editor.onsubmit = async (e) => {
+  e.preventDefault();
+  if (busy || !check()) return;
+  if (!db) {
+    data[section] = structuredClone(draft);
+    dirty = false;
+    feedback.textContent = "Simulación guardada solo hasta recargar la página.";
+    return;
+  }
+  lock(true);
+  feedback.textContent = "Publicando…";
+  try {
+    const revision = revisions[section];
+    const { data: updated, error } = await db
+      .from("web_sections")
+      .update({ content: draft, revision: revision + 1 })
+      .eq("section", section)
+      .eq("revision", revision)
+      .select("revision")
+      .maybeSingle();
+    if (error) throw error;
+    if (!updated) {
+      feedback.textContent =
+        "Otra persona editó esta sección o cambió tu permiso. Copia tus cambios y recarga antes de reintentar.";
+      return;
+    }
+    revisions[section] = updated.revision;
+    data[section] = structuredClone(draft);
+    dirty = false;
+    feedback.textContent = "Publicado. Recarga la web para ver los cambios.";
+  } catch {
+    feedback.textContent =
+      "No se pudo confirmar la publicación. Comprueba tu conexión y vuelve a intentarlo.";
+  } finally {
+    lock(false);
+  }
+};
+async function start() {
+  if (!db && !["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) {
+    status.textContent = "Panel pendiente de configuración.";
+    return;
+  }
+  let role = "admin";
+  if (db) {
+    const {
+      data: { session },
+    } = await db.auth.getSession();
+    if (!session) {
+      login.hidden = false;
+      status.textContent = "";
+      return;
+    }
+    login.hidden = true;
+    get("#exit").hidden = false;
+    const staff = await db.from("web_staff").select("role").single();
+    if (!staff.data) {
+      status.textContent =
+        "Esta cuenta no tiene permisos de edición o no se pudo validar el acceso.";
+      return;
+    }
+    role = staff.data.role;
+    const { data: rows, error } = await db.from("web_sections").select("*");
+    if (error || !rows) throw error;
+    for (const row of rows) {
+      if (!Object.hasOwn(data, row.section)) continue;
+      revisions[row.section] = row.revision;
+      if (row.content !== null) {
+        if (!valid(row.section, row.content)) throw Error();
+        data[row.section] = row.content;
+      }
+    }
+    if (Object.keys(data).some((k) => revisions[k] === undefined))
+      throw Error();
+    status.textContent =
+      role === "admin"
+        ? "Administrador · Los cambios publicados son públicos."
+        : "Editor · Los cambios publicados son públicos.";
+  } else {
+    status.textContent =
+      "Demostración local · Sin conexión a Supabase. Los cambios no se publican y se pierden al recargar.";
+    get("#save").textContent = "Guardar simulación";
+  }
+  for (const name of Object.keys(data)) {
+    if (role !== "admin" && adminOnly.includes(name)) continue;
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.onclick = () => openSection(name);
+    get("nav").append(b);
+  }
+  get("#workspace").hidden = false;
+  openSection("Portada");
+}
+function failed() {
+  status.textContent =
+    "No se pudo cargar el panel. Revisa la configuración y recarga.";
+}
+login.onsubmit = async (e) => {
+  e.preventDefault();
+  if (!db) return;
+  const [email, password] = login.querySelectorAll("input");
+  login.inert = true;
+  try {
+    const { error } = await db.auth.signInWithPassword({
+      email: email.value,
+      password: password.value,
+    });
+    password.value = "";
+    if (error) {
+      status.textContent = "No se pudo iniciar sesión.";
+      return;
+    }
+    await start();
+  } catch {
+    failed();
+  } finally {
+    login.inert = false;
+  }
+};
+get("#exit").onclick = async () => {
+  await db?.auth.signOut({ scope: "local" });
+  dirty = false;
+  location.reload();
+};
+window.onbeforeunload = (e) => {
+  if (dirty || busy) e.preventDefault();
+};
+start().catch(failed);
