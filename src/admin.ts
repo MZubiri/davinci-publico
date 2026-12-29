@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import {
+  channelName,
   defaults,
   endpoint,
   key,
@@ -213,7 +214,13 @@ editor.onsubmit = async (e) => {
     revisions[section] = updated.revision;
     data[section] = structuredClone(draft);
     dirty = false;
-    feedback.textContent = "Publicado. Recarga la web para ver los cambios.";
+    feedback.textContent =
+      "Publicado. Los cambios ya están disponibles en la web.";
+    if ("BroadcastChannel" in window) {
+      const channel = new BroadcastChannel(channelName);
+      channel.postMessage("published");
+      channel.close();
+    }
   } catch {
     feedback.textContent =
       "No se pudo confirmar la publicación. Comprueba tu conexión y vuelve a intentarlo.";

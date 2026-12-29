@@ -140,9 +140,14 @@ export function render(doc: Document, c: Content) {
   set(".copy p", p.Descripción);
   el(".actions a").firstChild!.textContent = p.Botón;
   const img = doc.querySelector<HTMLImageElement>("main img")!;
+  img.dataset.original ??= img.src;
+  img.dataset.sources ??= img.srcset;
   if (p.Foto) {
     img.removeAttribute("srcset");
     img.src = p.Foto;
+  } else if (img.src !== img.dataset.original) {
+    img.srcset = img.dataset.sources;
+    img.src = img.dataset.original;
   }
   img.alt = p.Alternativa;
   doc.title = "Grupo Da Vinci | " + p.Título + " " + p.Campaña;
@@ -171,6 +176,7 @@ export function render(doc: Document, c: Content) {
     template = el("article"),
     select = el("#interest"),
     extra = select.lastElementChild!;
+  const previousChoice = select.querySelector("option:checked")?.textContent;
   list.replaceChildren();
   select.replaceChildren();
   for (const r of c.Programas) {
@@ -186,6 +192,10 @@ export function render(doc: Document, c: Content) {
     select.append(new Option(r.Nombre, msg));
   }
   select.append(extra);
+  const selected = Array.from(select.querySelectorAll("option")).find(
+    (o) => o.textContent === previousChoice,
+  );
+  if (selected) selected.selected = true;
   doc.querySelectorAll<HTMLButtonElement>(".filters button").forEach((b, i) => {
     b.hidden =
       i > 0 && !c.Programas.some((r) => r.Nivel === b.textContent?.trim());
@@ -215,7 +225,11 @@ export function render(doc: Document, c: Content) {
   }
   const resource = c.Recursos[0];
   set("#comunidad > a", resource.Título);
-  if (resource.PDF) link("#comunidad > a", resource.PDF);
+  link(
+    "#comunidad > a",
+    resource.PDF || import.meta.env.BASE_URL + "practica.pdf",
+  );
+  doc.querySelector("#pagos details img")?.remove();
   el("#pagos details").hidden = false;
   set("#pagos details p", "Yape: " + payment.Yape);
   set("#pagos details p:last-of-type", "BCP: " + payment.BCP);
@@ -247,12 +261,20 @@ export function render(doc: Document, c: Content) {
       a.style.marginRight = "1rem";
       el("footer p").append(doc.createElement("br"), a);
     }
-  if (contact.Aula) {
-    link("header .btn", contact.Aula);
-    link("#aula a", contact.Aula);
-    set("#aula a", "Ingresar al aula ↗");
-  }
+  link("header .btn", contact.Aula || "#aula");
+  link(
+    "#aula a",
+    contact.Aula ||
+      wa("Hola, ya estoy matriculado y necesito el enlace del aula virtual."),
+  );
+  set(
+    "#aula a",
+    contact.Aula ? "Ingresar al aula ↗" : "Solicitar acceso por WhatsApp ↗",
+  );
 }
+let requestId = 0;
+let lastContent = "";
+export const channelName = "davinci-publicacion";
 export async function hydrate() {
   if (
     !endpoint ||
@@ -261,18 +283,27 @@ export async function hydrate() {
       window.frameElement?.hasAttribute("data-site"))
   )
     return;
+  const id = ++requestId;
   const res = await fetch(
     endpoint + "/rest/v1/web_sections?select=section,content",
-    { headers: { apikey: key }, signal: AbortSignal.timeout(6000) },
+    {
+      cache: "no-store",
+      headers: { apikey: key },
+      signal: AbortSignal.timeout(10000),
+    },
   );
   if (!res.ok) throw Error("Contenido no disponible");
   const c = structuredClone(defaults);
   const rows = await res.json();
+  if (id !== requestId) return;
   for (const section of Object.keys(c)) {
     const row = rows.find((r: { section: string }) => r.section === section);
     if (!row || (row.content !== null && !valid(section, row.content)))
       throw Error("Contenido inválido");
     if (row.content !== null) c[section] = row.content;
   }
+  const snapshot = JSON.stringify(c);
+  if (snapshot === lastContent) return;
   render(document, c);
+  lastContent = snapshot;
 }
