@@ -252,6 +252,8 @@ async function start() {
       return;
     }
     role = staff.data.role;
+    get("#test-payment").hidden =
+      role !== "admin" || location.hostname !== "grupodavinci.lat";
     const { data: rows, error } = await db.from("web_sections").select("*");
     if (error || !rows) throw error;
     for (const row of rows) {

@@ -260,6 +260,12 @@ const benefits = [
               ),
             )}
           </ol>
+          <div id="mp-test" hidden class="my-6">
+            <a href="/prueba-pago/" class="btn navy">
+              Probar pago con Mercado Pago <ArrowUpRight size={18} />
+            </a>
+            <p>Solo administradores · Simulación sin cobro ni matrícula.</p>
+          </div>
           <details hidden={Boolean(import.meta.env.PUBLIC_SUPABASE_URL)}>
             <summary>Ver datos de Yape y BCP</summary>
             <p>Yape: 984 376 005 · Kevin Fonseca</p>
@@ -366,6 +372,29 @@ const benefits = [
     </a>
     <script>
       import { hydrate, channelName } from "../cms";
+      import { endpoint, key } from "../cms";
+      if (location.hostname === "grupodavinci.lat" && endpoint && key) {
+        const storageKey =
+          "sb-" + new URL(endpoint).hostname.split(".")[0] + "-auth-token";
+        const showPayment = async () => {
+          const block = document.getElementById("mp-test")!;
+          block.hidden = true;
+          if (!localStorage.getItem(storageKey)) return;
+          const { createClient } = await import("@supabase/supabase-js");
+          const client = createClient(endpoint, key, {
+            auth: { autoRefreshToken: false, detectSessionInUrl: false },
+          });
+          const { data } = await client
+            .from("web_staff")
+            .select("role")
+            .single();
+          block.hidden = data?.role !== "admin";
+        };
+        showPayment().catch(() => {});
+        window.addEventListener("storage", (e) => {
+          if (e.key === storageKey) showPayment().catch(() => {});
+        });
+      }
       function refresh() {
         hydrate().catch(() =>
           console.warn("No se pudo actualizar el contenido."),

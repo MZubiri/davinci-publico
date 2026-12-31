@@ -1,0 +1,25 @@
+services:
+  checkout:
+    image: node:24-alpine
+    working_dir: /app
+    user: "1000:1000"
+    command: ["node", "server.mjs"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 160m
+    env_file: .env
+    volumes: ["./app:/app:ro","./data:/data"]
+    networks: [coolify]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: coolify
+      traefik.http.routers.davinci-mp.rule: "Host(`grupodavinci.lat`) && PathPrefix(`/prueba-pago/`)"
+      traefik.http.routers.davinci-mp.entrypoints: https
+      traefik.http.routers.davinci-mp.tls: "true"
+      traefik.http.routers.davinci-mp.tls.certresolver: letsencrypt
+      traefik.http.services.davinci-mp.loadbalancer.server.port: "3000"
+networks:
+  coolify:
+    external: true
