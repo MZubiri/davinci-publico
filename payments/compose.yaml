@@ -25,12 +25,12 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 160m
-    env_file: [.env, pg.env]
+    env_file: [live.env, pg.env]
     networks: [coolify, private]
     labels:
       traefik.enable: "true"
       traefik.docker.network: coolify
-      traefik.http.routers.davinci-mp.rule: "Host(`grupodavinci.lat`) && PathPrefix(`/prueba-pago/`)"
+      traefik.http.routers.davinci-mp.rule: "Host(`grupodavinci.lat`) && PathPrefix(`/pagar/`)"
       traefik.http.routers.davinci-mp.entrypoints: https
       traefik.http.routers.davinci-mp.tls: "true"
       traefik.http.routers.davinci-mp.tls.certresolver: letsencrypt

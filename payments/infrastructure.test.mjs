@@ -1,4 +1,4 @@
-﻿import test from 'node:test'
+import test from 'node:test'
 import assert from 'node:assert/strict'
 import {database,signed,validFamily,excel} from './database.mjs'
 import {createHmac} from 'node:crypto'
@@ -15,17 +15,19 @@ test('firma, alteracion y caducidad',()=>{
  const r={url:'/?data.id=ORDTST1',headers:{'x-request-id':'abc','x-signature':'ts='+ts+',v1='+v}}
  assert.ok(signed(r,'demo'));assert.ok(!signed(r,'bad'));assert.ok(!signed(r,'demo',Date.now()+350000))
 })
-test('Postgres: 20 solicitudes, pago unico e historial',{skip:process.env.PGOPTIONS!=='-c search_path=checkout_test'},async()=>{
- let count=0,ref
- const id='ORDTST0123456789'
+test('Postgres: cobro y conciliación',{skip:process.env.PGOPTIONS!=='-c search_path=checkout_test'},async()=>{
+ let count=0,ref,price=1
  const db=await database(async(path,payload)=>{
- if(payload){count++;ref=payload.external_reference;return {id}}
- return {id,external_reference:ref,user_id:seller,currency:'PEN',country_code:'PER',total_amount:'85.50',total_paid_amount:'85.50',status:'processed',status_detail:'accredited',transactions:{payments:[{id:'PAY1',amount:'85.50',paid_amount:'85.50',status:'processed',status_detail:'accredited'}]}}
+ if(payload){count++;ref=payload.external_reference;return {id:'pref1',init_point:'https://www.mercadopago.com.pe/checkout/'}}
+ if(path.includes('search'))return {results:[{id:123}]}
+ return {id:123,external_reference:ref,live_mode:true,collector_id:3909211542,currency_id:'PEN',transaction_amount:price,status:'approved',status_detail:'accredited'}
  })
  try{
- const row=await db.open({name:'Test',id:'abc',price:'85.50'},family)
- await Promise.all(Array.from({length:20},()=>db.pay(row.ref,'dummy')))
- await db.reconcile(id)
- assert.equal(count,1);assert.equal((await db.find(row.ref)).state,'approved');assert.equal((await db.history()).length,1)
+ const item={name:'Curso',id:'abc',price:'85.50'}
+ await Promise.all(Array.from({length:20},()=>db.pay(item,family,'attempt')))
+ assert.equal(count,1);assert.equal(await db.status(ref,'wrong'),null)
+ assert.equal((await db.status(ref,'attempt')).state,'pending')
+ price=85.50;await db.reconcile(123)
+ assert.equal((await db.status(ref,'attempt')).state,'approved');assert.equal((await db.history()).length,1)
  }finally{await db.close()}
 })

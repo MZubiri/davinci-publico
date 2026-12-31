@@ -289,6 +289,7 @@ details[open] summary:after {
 }
 #products:not([hidden]){display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin:28px 0}
 #products .fee-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px 18px;padding:22px;background:white;border:1px solid #ceddea;border-top:4px solid #0074ba;overflow-wrap:anywhere}
+#products .fee-item img{grid-column:1/-1;display:block;width:100%;height:auto;max-height:300px;object-fit:contain;background:#f2f7fc}
 #products h3{margin:0;display:block;color:#102d56}
 #products p{grid-column:1/-1;margin:0;white-space:pre-line}
 #products .fee-price{font:800 23px var(--title);color:#0065a4}

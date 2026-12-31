@@ -1,92 +1,25 @@
-const el = (id) => document.getElementById(id);
-const result = el("result"),
-  choice = el("choice");
-const db = window.supabase.createClient("__SUPABASE_URL__", "__SUPABASE_KEY__");
-async function api(name, body = {}) {
-  const {
-    data: { session },
-  } = await db.auth.getSession();
-  if (!session)
-    throw Error(
-      "Inicia sesión como administrador en el panel y vuelve a esta página.",
-    );
-  const res = await fetch("./" + name, {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + session.access_token,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-  if(res.status===409)throw Error("Producto o sesi\u00f3n no disponible. Recarga la p\u00e1gina.");
-  if (res.status === 403) throw Error("Se requiere una cuenta administradora.");
-  if (!res.ok)
-    throw Error(
-      "No se pudo confirmar la operación. Consulta su estado antes de volver a pagar.",
-    );
-  return name==="excel"?res.blob():res.json();
+const el=id=>document.getElementById(id),result=el("result"),choice=el("choice");
+const params=new URLSearchParams(location.search);
+const admin=params.has("historial");
+const states={pending:"Pendiente de confirmación",approved:"Pago acreditado",rejected:"Pago rechazado",reversed:"Pago devuelto o revertido"};
+async function api(name,body={}){
+ const headers={"Content-Type":"application/json"};
+ if(admin){
+ const db=window.supabase.createClient("__SUPABASE_URL__", "__SUPABASE_KEY__");
+ const {data:{session}}=await db.auth.getSession();
+ if(!session)throw Error("Inicia sesión en el panel administrativo.");
+ headers.Authorization="Bearer "+session.access_token;
+ }
+ const response=await fetch("./"+name,{method:"POST",headers,body:JSON.stringify(body)});
+ if(!response.ok)throw Error(({400:"Revisa los nombres y el correo.",403:"Acceso restringido.",409:"El producto cambió o no está disponible. Recarga la página.",429:"Espera un minuto antes de volver a consultar."})[response.status]||"No se pudo confirmar la operación. Verifica su estado antes de repetirla.");
+ return name==="excel"?response.blob():response.json();
 }
-const states = {
-  ready: "Sin enviar",
-  checking: "Por verificar",
-  pending: "Pago pendiente",
-  approved: "Pago de prueba aprobado",
-  rejected: "Pago no acreditado",
-};
-let ref,
-  busy = false,
-  timer,
-  attempts = 0;
-function display(row) {
-  clearTimeout(timer);
-  ref = row.ref;
-  choice.hidden = true;
-  el("card").hidden = true;
-  el("summary").hidden = false;
-  el("summary").textContent = row.program + " · " + row.mode + " · S/ "+row.price;
-  if(row.student)el("summary").textContent+=" · "+row.student+" · "+row.guardian;
-  result.dataset.state = row.state;
-  result.textContent =
-    (row.detail==="rejected_by_issuer" ? "El emisor rechazó el pago de prueba." : states[row.state]) +
-    (row.state==="rejected" ? "\nPara simular una aprobación, inicia otra prueba con APRO como titular de la tarjeta y DNI 12345678." : "") +
-    "\nReferencia: " +
-    row.ref +
-    (row.id ? "\nOrder ID: " + row.id : "") +
-    (row.payment ? "\nPayment ID: " + row.payment : "");
-  const waiting = ["pending", "checking"].includes(row.state);
-  el("check").hidden = !waiting;
-  el("again").hidden = waiting;
-  if (waiting) {
-    result.textContent +=
-      "\nNo repitas el pago. Si el estado no cambia, comprueba la referencia en Mercado Pago.";
-    if (attempts++ < 6) timer = setTimeout(check, 5000);
-  }
-}
-async function check() {
-  clearTimeout(timer);
-  el("check").disabled = true;
-  try {
-    const row = await api("status", { ref });
-    if (ref === row.ref) display(row);
-  } catch (e) {
-    result.textContent = e.message;
-  } finally {
-    el("check").disabled = false;
-  }
-}
-el("check").onclick = check;
-el("again").onclick = () => location.reload();
-async function start() {
-  const config = await api("config");
-  for(const p of config.products)el("program").add(new Option(p.name+" - S/ "+p.price,p.id));
-  if(!config.products.length) for (const program of config.programs)
-    el("program").add(new Option(program, program));
-  for (const mode of config.modes) el("mode").add(new Option(mode, mode));
-  const total=()=>{
-    const product=config.products.find(p=>p.id===el("program").value);
-    el("total").textContent="Total simulado: S/ "+(product?.price??config.amount);
-  };
-  el("program").onchange=total;total();
+async function start(){
+ el("again").onclick=()=>location.assign("/#pagos");
+ if(admin){
+ document.querySelector("h1").textContent="Cobranzas";
+ el("intro").hidden=true;
+ const config=await api("history");
   for(const [value,label] of Object.entries(states))if(value!=="ready")el("filter").add(new Option(label,value));
   let filtered=[];
   function report(){
@@ -99,7 +32,7 @@ async function start() {
     for(const row of filtered){
       const button=document.createElement("button");
       button.textContent=[new Date(row.created).toLocaleString("es-PE",{timeZone:"America/Lima"}),row.student,row.guardian,row.program,"S/ "+row.price,states[row.state]].join(" · ");
-      button.onclick=()=>{display(row);check()};
+      button.onclick=()=>{result.textContent=[row.student,row.guardian,row.email,row.program,"S/ "+row.price,row.ref,row.payment,states[row.state]].join("\n")};
       el("history").append(button);
     }
   }
@@ -108,76 +41,44 @@ async function start() {
     try{
       const blob=await api("excel",{refs:filtered.map(r=>r.ref)});
       const a=document.createElement("a");
-      a.href=URL.createObjectURL(blob);a.download="cobranzas-prueba.xlsx";a.click();
+      a.href=URL.createObjectURL(blob);a.download="cobranzas.xlsx";a.click();
       setTimeout(()=>URL.revokeObjectURL(a.href),10000);
     }catch(e){result.textContent=e.message}
   };
-  el("recent").hidden = !config.history.length;
-  result.textContent = "";
-  choice.hidden = false;
-  choice.onsubmit = async (event) => {
-    event.preventDefault();
-    if (busy) return;
-    busy = true;
-    choice.querySelector("button").disabled = true;
-    el("recent").hidden = true;
-    try {
-      const row = await api("start", {
-        [config.products.length?"product":"program"]: el("program").value,
-        student:el("student").value,guardian:el("guardian").value,email:el("email").value,
-        mode: el("mode").value,
-      });
-      ref = row.ref;
-      choice.hidden = true;
-      el("summary").hidden = false;
-      el("summary").textContent =
-        row.program + " · " + row.mode + " · S/ " + row.price;
-      result.textContent = "Cargando Mercado Pago…";
-      await new Promise((resolve, reject) => {
-        const sdk = document.createElement("script");
-        sdk.src = "https://sdk.mercadopago.com/js/v2";
-        sdk.onload = resolve;
-        sdk.onerror = () => reject(Error("No se pudo cargar Mercado Pago."));
-        document.head.append(sdk);
-      });
-      const mp = new MercadoPago(config.publicKey, { locale: "es-PE" });
-      el("card").hidden = false;
-      await mp.bricks().create("cardPayment", "card", {
-        initialization: {
-          amount: Number(row.price),
-          payer: { email: "test_payer@example.com" },
-        },
-        customization: { paymentMethods: { maxInstallments: 1 } },
-        callbacks: {
-          onReady: () => {
-            busy = false;
-            result.textContent =
-              "Solo Mastercard de prueba. Para aprobar: titular APRO y DNI 12345678. No uses datos reales.";
-          },
-          onError: () => {
-            if (!busy) result.textContent = "Revisa los datos de prueba.";
-          },
-          onSubmit: async (form) => {
-            if (busy) return;
-            if (form.payment_method_id !== "master") {
-              result.textContent = "Usa la Mastercard de prueba.";
-              throw Error("Mastercard");
-            }
-            busy = true;
-            result.textContent = "Verificando la orden…";
-            try {
-              display(await api("order", { ref, token: form.token }));
-            } catch(e) {
-              if(e.message.startsWith("Producto")){result.textContent=e.message;el("card").hidden=true;el("again").hidden=false;return}
-              display({ ...row, state: "checking" });
-            }
-          },
-        },
-      });
-    } catch (e) {
-      result.textContent = e.message;
-      el("again").hidden = false;
-    }
-  };
+
+ el("recent").hidden=false;el("recent").open=true;result.textContent="";return;
+ }
+ const ref=params.get("ref");
+ if(ref){
+ el("intro").hidden=true;
+ const access=sessionStorage.getItem(ref);
+ if(!access)throw Error("Consulta el comprobante en Mercado Pago o contacta con admisión. No repitas el pago.");
+ const check=async()=>{
+ el("check").disabled=true;
+ try{
+ const row=await api("status",{ref,access});
+ result.dataset.state=row.state;
+ result.textContent=[states[row.state],row.program+" · S/ "+row.price,row.ref,row.payment?"Pago: "+row.payment:"",row.state==="pending"?"No repitas el pago. Consulta de nuevo en unos minutos.":""].join("\n");
+ el("check").hidden=row.state!=="pending";el("again").hidden=false;
+ }catch(e){result.textContent=e.message;el("check").hidden=false}finally{el("check").disabled=false}
+ };
+ el("check").onclick=check;return check()
+ }
+ const {products,modes}=await api("config");
+ if(!products.length){el("intro").hidden=true;result.textContent="No hay productos disponibles para pago en línea.";return}
+ for(const p of products)el("program").add(new Option(p.name,p.id,false,p.index===Number(params.get("producto"))));
+ for(const m of modes)el("mode").add(new Option(m,m));
+ const total=()=>el("total").textContent="Total: S/ "+products.find(p=>p.id===el("program").value).price;
+ el("program").onchange=total;total();choice.hidden=false;result.textContent="";
+ let access=crypto.randomUUID();
+ choice.oninput=()=>{access=crypto.randomUUID()};
+ choice.onsubmit=async event=>{
+ event.preventDefault();const button=choice.querySelector("button");if(button.disabled)return;
+ button.disabled=true;result.textContent="Conectando con Mercado Pago…";
+ try{
+ const row=await api("start",{access,product:el("program").value,mode:el("mode").value,student:el("student").value,guardian:el("guardian").value,email:el("email").value});
+ sessionStorage.setItem(row.ref,access);location.assign(row.checkout)
+ }catch(e){result.textContent=e.message;button.disabled=false}
+ };
 }
-start().catch((e) => (result.textContent = e.message));
+start().catch(e=>result.textContent=e.message);

@@ -127,35 +127,31 @@
       ><a href="/#pagos">Volver a pagos</a>
     </header>
     <main>
-      <b>MODO DE PRUEBA</b>
-      <h1>Matrícula con Mercado Pago</h1>
-      <p>
-        Simulación para administradores. No se realizará un cobro real ni se
-        reservará una vacante. Usa solo datos de prueba.
-      </p>
+      <h1>Pago de matrícula y cuotas</h1>
+      <p id="intro">Confirma el producto y los datos del alumno. Completarás el pago en el sitio seguro de Mercado Pago.</p>
       <form id="choice" hidden>
-        <label>Producto o programa<select id="program" required></select></label
+        <label>Producto<select id="program" required></select></label
         ><label>Modalidad<select id="mode" required></select></label>
-        <label>Nombre del alumno<input id="student" autocomplete="off" maxlength="100" minlength="2" required placeholder="Alumno Prueba"></label>
-        <label>Nombre del apoderado<input id="guardian" autocomplete="off" maxlength="100" minlength="2" required placeholder="Adulto Prueba"></label>
-        <label>Correo del apoderado<input type="email" id="email" required maxlength="150" autocomplete="off" placeholder="prueba@example.com"></label>
+        <label>Nombre del alumno<input id="student" autocomplete="off" maxlength="100" minlength="2" required></label>
+        <label>Nombre del apoderado<input id="guardian" autocomplete="off" maxlength="100" minlength="2" required></label>
+        <label>Correo del apoderado<input type="email" id="email" required maxlength="150" autocomplete="off" placeholder="correo@ejemplo.com"></label>
         <p id="total"></p>
         <button>Continuar con Mercado Pago</button>
       </form>
       <p id="summary" hidden></p>
       <div id="card" hidden></div>
-      <output id="result" aria-live="polite">Verificando acceso…</output>
+      <output id="result" aria-live="polite">Cargando…</output>
       <button id="check" hidden>Consultar estado</button>
-      <button id="again" hidden>Nueva simulación</button>
+      <button id="again" hidden>Volver a pagos</button>
       <details hidden id="recent">
-        <summary>Historial de cobranzas de prueba</summary>
+        <summary>Historial de cobranzas</summary>
         <label>Buscar por alumno, apoderado, producto o referencia<input id="search" type="search"></label>
         <label>Estado<select id="filter"><option value="">Todos</option></select></label>
         <p id="totals"></p>
         <button id="export">Descargar Excel</button>
         <div id="history"></div>
       </details>
-      <a href="/admin/">Ir al panel administrativo</a>
+
     </main>
     <script src="./supabase.js"></script>
     <script type="module" src="./app.js"></script>

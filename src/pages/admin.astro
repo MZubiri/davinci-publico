@@ -16,13 +16,13 @@ import "@fontsource-variable/source-sans-3/index.css";
       <strong>GRUPO DA VINCI</strong>
       <span>Administración</span>
       <a
-        id="test-payment"
+        id="billing-link"
         hidden
-        href="/prueba-pago/"
+        href="/pagar/?historial=1"
         target="_blank"
         rel="noopener"
       >
-        Mercado Pago · Pruebas
+        Historial de cobros
       </a>
       <a href={import.meta.env.BASE_URL} target="_blank">
         Ver web ↗
@@ -251,7 +251,7 @@ import "@fontsource-variable/source-sans-3/index.css";
   .admin-products h2{margin:16px 0 4px;font-size:21px}
   .admin-products p{margin:0 0 16px;color:#465f76}
   .product-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
-  .product-form label:nth-child(-n+2){grid-column:1/-1}
+  .product-form label[data-field="Foto"],.product-form label:nth-child(-n+2){grid-column:1/-1}
   .product-form button{justify-self:start;color:#982e18;border:0;padding:6px 0}
   .product-form button:hover{background:white;text-decoration:underline}
   #add{color:white;background:#102d56}

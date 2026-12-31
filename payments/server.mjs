@@ -9,9 +9,9 @@ const {
   MP_ACCESS_TOKEN: secret,
   MP_PUBLIC_KEY: publicKey,
 } = process.env;
-const base = "/prueba-pago/",
+const base = "/pagar/",
   origin = "https://grupodavinci.lat";
-if (!url || !key || !secret || !publicKey) throw Error("Missing config");
+if (!url || !key || !secret || !publicKey || !process.env.MP_CALLBACK_KEY) throw Error("Missing config");
 async function request(path, options = {}) {
   const result = await fetch(path, {
     ...options,
@@ -19,8 +19,7 @@ async function request(path, options = {}) {
     signal: AbortSignal.timeout(18000),
   });
   const body = await result.json();
-  if (result.status === 402 && body.data?.id?.startsWith("ORDTST"))
-    return body.data;
+
   if (!result.ok) throw Error("HTTP " + result.status);
   return body;
 }
@@ -40,10 +39,10 @@ async function mp(path, payload) {
 const user = await mp("/users/me");
 if (
   user.site_id !== "MPE" ||
-  !user.tags.includes("test_user") ||
-  user.id !== seller
+  user.tags.includes("test_user") ||
+  user.id !== 3909211542
 )
-  throw Error("Test account required");
+  throw Error("Invalid merchant");
 const store = await database(mp);
 const files = new Map(
   ["index.html", "app.js", "supabase.js"].map((name) => [
@@ -51,25 +50,15 @@ const files = new Map(
     readFileSync(new URL(name, import.meta.url)),
   ]),
 );
-const fallback = JSON.parse(
-  readFileSync(new URL("programs.json", import.meta.url)),
-);
-async function programs() {
-  const rows = await request(
-    url + "/rest/v1/web_sections?select=content&section=eq.Programas",
-    { headers: { apikey: key } },
-  );
-  if (rows.length !== 1) throw Error();
-  return rows[0].content?.map((p) => p.Nombre) ?? fallback;
-}
 async function catalog(){
  const rows=await request(url+"/rest/v1/web_sections?select=content&section=eq.Pagos",{headers:{apikey:key}});
  if(rows.length!==1)throw Error();
- return activeProducts(rows[0].content);
+ const content=rows[0].content||[];
+ return content.slice(1).flatMap((p,i)=>activeProducts([{},p]).filter(x=>!/^prueba 2[.]0$/i.test(x.name.trim())).map(x=>({...x,index:i+1})));
 }
-let notices = 0;
+const limits=new Map();let notices = 0;
 setInterval(() => {
-  notices = 0;
+  notices = 0;limits.clear();
 }, 60000).unref();
 createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -105,20 +94,33 @@ createServer(async (req, res) => {
       return send(400);
     }
     if (!body || typeof body !== "object") return send(400);
-    if (name === "notify") {
-      if (++notices > 60) return send(429);
-      if(!signed(req,process.env.MP_WEBHOOK_SECRET))return send(401);
-      if(body.data?.id!==new URL(req.url,origin).searchParams.get("data.id"))return send(400);
-      // Never take the state or amount from a notification. Re-read from the seller API.
-      if (body.type === "order" && typeof body.data?.id === "string")
-        await store.reconcile(body.data.id);
-      return send(200);
+    if (name==="notify"){
+      if(++notices>120)return send(429);
+      if(new URL(req.url,origin).searchParams.get("key")!==process.env.MP_CALLBACK_KEY)return send(401);
+      if(process.env.MP_WEBHOOK_SECRET&&!signed(req,process.env.MP_WEBHOOK_SECRET))return send(401);
+      // Without a configured signing secret, notifications are only hints. Read the payment from MP.
+      if(body.type==="payment"&&/^\d+$/.test(String(body.data?.id)))await store.reconcile(body.data.id);
+      return send(200)
     }
-    if (
-      req.headers.origin !== origin ||
-      !req.headers.authorization?.startsWith("Bearer ")
-    )
-      return send(403);
+    if(req.headers.origin!==origin)return send(403)
+    if(name==="config")return send(200,{products:await catalog(),modes})
+    if(name==="start"||name==="status"){
+      if(typeof body.access!=="string"||!/^[a-f0-9-]{36}$/.test(body.access))return send(400)
+      const ip=req.headers["x-real-ip"]||req.socket.remoteAddress
+      const count=(limits.get(ip)||0)+1;limits.set(ip,count)
+      if(count>45)return send(429)
+      if(name==="status"){
+        if(!/^DV-[a-f0-9-]{36}$/.test(body.ref))return send(400)
+        const row=await store.status(body.ref,body.access)
+        return row?send(200,row):send(404)
+      }
+      if(!validFamily(body)||!modes.includes(body.mode))return send(400)
+      const item=(await catalog()).find(p=>p.id===body.product)
+      if(!item)return send(409)
+      const out=await store.pay(item,body,body.access)
+      return out.checkout?send(200,out):send(409)
+    }
+    if(!req.headers.authorization?.startsWith("Bearer "))return send(403)
     const staff = await request(url + "/rest/v1/web_staff?select=role", {
       headers: { apikey: key, Authorization: req.headers.authorization },
     }).catch(() => []);
@@ -130,48 +132,8 @@ createServer(async (req, res) => {
       res.writeHead(200,{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
       return res.end(file);
     }
-    if (name === "config")
-      return send(200, {
-        publicKey,
-        amount,
-        products:await catalog(),
-        programs: await programs(),
-        modes,
-        history: await store.history(),
-      });
-    if (name === "start") {
-      if(!validFamily(body)) return send(400);
-      if(body.product){
-       const item=(await catalog()).find(p=>p.id===body.product);
-       if(!item || !modes.includes(body.mode))return send(409);
-       return send(200,await store.open(item,body));
-      }
-      if (
-        !modes.includes(body.mode) ||
-        !(await programs()).includes(body.program)
-      )
-        return send(400);
-      return send(200, await store.open({name:body.program,price:amount,id:"demo:"+body.program},body));
-    }
-    const { ref, token } = body;
-    if (typeof ref !== "string" || !/^DV-[a-f0-9-]{36}$/.test(ref))
-      return send(400);
-    const row = await store.find(ref);
-    if (!row) return send(404);
-    if (name === "status") {
-      if (row.state === "pending" && row.id) await store.reconcile(row.id);
-      return send(200, await store.find(ref));
-    }
-    if (name !== "order") return send(404);
-    if (
-      typeof token !== "string" ||
-      !/^[a-zA-Z0-9_-]{12,128}$/.test(token) ||
-      Object.keys(body).length !== 2
-    )
-      return send(400);
-    if(row.state==="ready" && !row.product.startsWith("demo:") && !(await catalog()).some(p=>p.id===row.product && p.price===row.price))return send(409);
-    const result = await store.pay(ref, token);
-    return send(result.state === "ready" ? 409 : 200, result);
+    if(name==="history")return send(200,{history:await store.history()})
+    return send(404)
   } catch {
     send(502);
   }

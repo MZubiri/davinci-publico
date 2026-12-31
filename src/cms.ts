@@ -103,7 +103,7 @@ export const urls = [
 export function valid(section: string, rows: Row[]) {
   if(section==="Pagos" && Array.isArray(rows) && rows.length>1){
     const products=rows.slice(1);
-    if(rows.length>60 || !products.every(p=>p && Object.keys(p).length===4 &&
+    if(rows.length>60 || !products.every(p=>p && Object.keys(p).every(k=>["Producto","Precio","Descripción","Estado","Foto"].includes(k)) && (p.Foto===undefined||p.Foto===""||(typeof p.Foto==="string"&&/^https:\/\//.test(p.Foto)&&p.Foto.length<=1500)) &&
       typeof p.Producto==="string" && p.Producto.trim() && p.Producto.length<=1500 &&
       typeof p.Descripción==="string" && p.Descripción.length<=1500 &&
       ["Activo","Inactivo"].includes(p.Estado) && typeof p.Precio==="string" &&
@@ -240,7 +240,7 @@ export function render(doc: Document, c: Content) {
   );
   const catalog=el("#products");
   catalog.replaceChildren();
-  for(const item of c.Pagos.slice(1).filter(p=>p.Estado==="Activo")){
+  for(const item of c.Pagos.slice(1).filter(p=>p.Estado==="Activo"&&!/^prueba 2[.]0$/i.test(p.Producto.trim()))){
     const card=doc.createElement("article");
     card.className="fee-item";
     const title=doc.createElement("h3"), desc=doc.createElement("p"), price=doc.createElement("strong"), action=doc.createElement("a");
@@ -249,8 +249,11 @@ export function render(doc: Document, c: Content) {
     price.textContent="S/ "+Number(item.Precio).toFixed(2);
     price.className="fee-price";
     action.className="btn navy";
-    action.textContent="Coordinar pago por WhatsApp";
-    action.href=wa("Hola, quiero confirmar la vacante y pagar "+item.Producto+" por "+price.textContent+" vía Yape o BCP.");
+    if(item.Foto){
+      const img=doc.createElement("img");img.src=item.Foto;img.loading="lazy";img.alt=item.Producto;img.onerror=()=>img.remove();card.append(img);
+    }
+    action.textContent="Pagar con Mercado Pago";
+    action.href="/pagar/?producto="+c.Pagos.indexOf(item);
     desc.hidden=!item.Descripción;card.append(title,price,desc,action); catalog.append(card);
   }
   catalog.hidden=!catalog.childElementCount;

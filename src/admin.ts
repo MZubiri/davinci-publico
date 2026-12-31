@@ -73,7 +73,7 @@ function draw() {
       group.className=product?"product-form":"accounts";
       group.addEventListener("invalid",()=>details.open=true,true);
     }
-    for (const field of product ? ["Producto","Descripción","Precio","Estado"] : Object.keys(defaults[section][0])) {
+    for (const field of product ? ["Producto","Descripción","Precio","Estado","Foto"] : Object.keys(defaults[section][0])) {
       const label = document.createElement("label");
       label.textContent = field === "Precio" ? "Precio en soles (ej. 85.50)" : field;
       const input =
@@ -96,14 +96,14 @@ function draw() {
       }
       if(product){
         label.dataset.field=field;
-        label.firstChild!.textContent=({Producto:"Nombre del producto",Descripción:"Descripción (opcional)",Precio:"Precio (S/)",Estado:"Visibilidad en la web"} as Record<string,string>)[field];
+        label.firstChild!.textContent=({Producto:"Nombre del producto",Descripción:"Descripción (opcional)",Precio:"Precio (S/)",Estado:"Visibilidad en la web",Foto:"Imagen del producto (opcional)"} as Record<string,string>)[field];
         if(!(input instanceof HTMLSelectElement))input.placeholder=field==="Producto"?"Ej. Mensualidad de marzo":field==="Precio"?"0.00":"Indica el nivel, la modalidad o el periodo que incluye.";
       }
-      input.value = row[field];
+      input.value = row[field]??"";
       if(field==="Precio" && input instanceof HTMLInputElement){
         input.type="number"; input.min="0.01"; input.max="99999.99"; input.step="0.01";
       }
-      input.required = product ? field!=="Descripción" : defaults[section][0][field] !== "";
+      input.required = product ? !["Descripción","Foto"].includes(field) : defaults[section][0][field] !== "";
       input.oninput = () => {
         row[field] = input.value;
         if(product)refreshSummary();
@@ -142,6 +142,7 @@ function draw() {
             const { error } = await bucket.upload(path, f);
             if (error) throw error;
             row[field] = input.value = bucket.getPublicUrl(path).data.publicUrl;
+            input.dispatchEvent(new Event("change"));
             dirty = true;
             feedback.textContent =
               "Archivo subido. Publica para mostrarlo en la web.";
@@ -152,7 +153,15 @@ function draw() {
             file.value = "";
           }
         };
-        group.append(file);
+        if(product){
+          if(input instanceof HTMLInputElement)input.placeholder="https://… o sube una imagen";
+          const preview=document.createElement("img");
+          preview.alt="Vista previa del producto";
+          preview.style.cssText="width:160px;max-height:130px;object-fit:contain;margin-top:10px";
+          const show=()=>{preview.hidden=!input.value.startsWith("https://");if(!preview.hidden)preview.src=input.value;else preview.removeAttribute("src")};
+          input.addEventListener("input",show);input.addEventListener("change",show);show();
+          label.append(file,preview);
+        }else group.append(file);
       }
     }
     if (product || (multiple.includes(section) && draft.length > 1)) {
@@ -297,7 +306,7 @@ async function start() {
       return;
     }
     role = staff.data.role;
-    get("#test-payment").hidden =
+    get("#billing-link").hidden =
       role !== "admin" || location.hostname !== "grupodavinci.lat";
     const { data: rows, error } = await db.from("web_sections").select("*");
     if (error || !rows) throw error;
