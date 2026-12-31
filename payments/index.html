@@ -59,13 +59,13 @@
         margin: 20px 0;
       }
       button,
-      select {
+      input,select {
         font: inherit;
         padding: 12px;
         border: 1px solid #aac1d6;
         border-radius: 4px;
       }
-      select {
+      input,select {
         display: block;
         width: 100%;
         background: white;
@@ -128,7 +128,10 @@
       <form id="choice" hidden>
         <label>Producto o programa<select id="program" required></select></label
         ><label>Modalidad<select id="mode" required></select></label>
-        <p>Simulación - Sin cobro real</p>
+        <label>Nombre del alumno<input id="student" autocomplete="off" maxlength="100" minlength="2" required placeholder="Alumno Prueba"></label>
+        <label>Nombre del apoderado<input id="guardian" autocomplete="off" maxlength="100" minlength="2" required placeholder="Adulto Prueba"></label>
+        <label>Correo del apoderado<input type="email" id="email" required maxlength="150" autocomplete="off" placeholder="prueba@example.com"></label>
+        <p id="total"></p>
         <button>Continuar con Mercado Pago</button>
       </form>
       <p id="summary" hidden></p>
@@ -137,7 +140,11 @@
       <button id="check" hidden>Consultar estado</button>
       <button id="again" hidden>Nueva simulación</button>
       <details hidden id="recent">
-        <summary>Últimas operaciones de prueba</summary>
+        <summary>Historial de cobranzas de prueba</summary>
+        <label>Buscar por alumno, apoderado, producto o referencia<input id="search" type="search"></label>
+        <label>Estado<select id="filter"><option value="">Todos</option></select></label>
+        <p id="totals"></p>
+        <button id="export">Descargar Excel</button>
         <div id="history"></div>
       </details>
       <a href="/admin/">Ir al panel administrativo</a>

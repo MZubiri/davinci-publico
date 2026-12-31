@@ -1,7 +1,8 @@
 import {activeProducts} from "./orders.mjs";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
-import { ledger, amount, modes, seller } from "./orders.mjs";
+import {database,excel,validFamily,signed} from "./database.mjs";
+import { amount, modes, seller } from "./orders.mjs";
 const {
   PUBLIC_SUPABASE_URL: url,
   PUBLIC_SUPABASE_PUBLISHABLE_KEY: key,
@@ -43,7 +44,7 @@ if (
   user.id !== seller
 )
   throw Error("Test account required");
-const store = ledger("/data/test.sqlite", mp);
+const store = await database(mp);
 const files = new Map(
   ["index.html", "app.js", "supabase.js"].map((name) => [
     name,
@@ -95,7 +96,7 @@ createServer(async (req, res) => {
     let raw = "";
     for await (const chunk of req) {
       raw += chunk;
-      if (raw.length > 8192) return send(413);
+      if (raw.length > (name==="excel"?1048576:8192)) return send(413);
     }
     let body;
     try {
@@ -106,6 +107,8 @@ createServer(async (req, res) => {
     if (!body || typeof body !== "object") return send(400);
     if (name === "notify") {
       if (++notices > 60) return send(429);
+      if(!signed(req,process.env.MP_WEBHOOK_SECRET))return send(401);
+      if(body.data?.id!==new URL(req.url,origin).searchParams.get("data.id"))return send(400);
       // Never take the state or amount from a notification. Re-read from the seller API.
       if (body.type === "order" && typeof body.data?.id === "string")
         await store.reconcile(body.data.id);
@@ -120,6 +123,13 @@ createServer(async (req, res) => {
       headers: { apikey: key, Authorization: req.headers.authorization },
     }).catch(() => []);
     if (staff.length !== 1 || staff[0].role !== "admin") return send(403);
+    if(name==="excel"){
+      if(!Array.isArray(body.refs))return send(400);
+      const refs=new Set(body.refs);
+      const file=await excel((await store.history()).filter(r=>refs.has(r.ref)));
+      res.writeHead(200,{"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+      return res.end(file);
+    }
     if (name === "config")
       return send(200, {
         publicKey,
@@ -127,29 +137,30 @@ createServer(async (req, res) => {
         products:await catalog(),
         programs: await programs(),
         modes,
-        history: store.history(),
+        history: await store.history(),
       });
     if (name === "start") {
+      if(!validFamily(body)) return send(400);
       if(body.product){
        const item=(await catalog()).find(p=>p.id===body.product);
        if(!item || !modes.includes(body.mode))return send(409);
-       return send(200,store.open(item.name,body.mode,item.price,item.id));
+       return send(200,await store.open(item,body));
       }
       if (
         !modes.includes(body.mode) ||
         !(await programs()).includes(body.program)
       )
         return send(400);
-      return send(200, store.open(body.program, body.mode));
+      return send(200, await store.open({name:body.program,price:amount,id:"demo:"+body.program},body));
     }
     const { ref, token } = body;
     if (typeof ref !== "string" || !/^DV-[a-f0-9-]{36}$/.test(ref))
       return send(400);
-    const row = store.find(ref);
+    const row = await store.find(ref);
     if (!row) return send(404);
     if (name === "status") {
       if (row.state === "pending" && row.id) await store.reconcile(row.id);
-      return send(200, store.find(ref));
+      return send(200, await store.find(ref));
     }
     if (name !== "order") return send(404);
     if (
@@ -158,7 +169,7 @@ createServer(async (req, res) => {
       Object.keys(body).length !== 2
     )
       return send(400);
-    if(row.state==="ready" && row.product && !(await catalog()).some(p=>p.id===row.product && p.price===row.price))return send(409);
+    if(row.state==="ready" && !row.product.startsWith("demo:") && !(await catalog()).some(p=>p.id===row.product && p.price===row.price))return send(409);
     const result = await store.pay(ref, token);
     return send(result.state === "ready" ? 409 : 200, result);
   } catch {

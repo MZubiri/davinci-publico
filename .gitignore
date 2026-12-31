@@ -3,3 +3,4 @@ dist/
 .astro/
 .env*
 .mp-build.tar.gz
+payments/pg.env

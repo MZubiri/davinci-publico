@@ -1,6 +1,22 @@
 services:
+  billing:
+    image: postgres:15-alpine
+    restart: unless-stopped
+    env_file: pg.env
+    environment:
+      POSTGRES_DB: davinci
+      POSTGRES_USER: davinci
+    volumes: ["billing_data:/var/lib/postgresql/data"]
+    networks: [private]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","davinci"]
+      interval: 4s
+      retries: 10
   checkout:
-    image: node:24-alpine
+    build: ./app
+    depends_on:
+      billing:
+        condition: service_healthy
     working_dir: /app
     user: "1000:1000"
     command: ["node", "server.mjs"]
@@ -9,9 +25,8 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     mem_limit: 160m
-    env_file: .env
-    volumes: ["./app:/app:ro","./data:/data"]
-    networks: [coolify]
+    env_file: [.env, pg.env]
+    networks: [coolify, private]
     labels:
       traefik.enable: "true"
       traefik.docker.network: coolify
@@ -20,6 +35,10 @@ services:
       traefik.http.routers.davinci-mp.tls: "true"
       traefik.http.routers.davinci-mp.tls.certresolver: letsencrypt
       traefik.http.services.davinci-mp.loadbalancer.server.port: "3000"
+volumes:
+  billing_data:
 networks:
+  private:
+    internal: true
   coolify:
     external: true
