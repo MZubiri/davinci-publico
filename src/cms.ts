@@ -101,6 +101,15 @@ export const urls = [
   "TikTok",
 ];
 export function valid(section: string, rows: Row[]) {
+  if(section==="Pagos" && Array.isArray(rows) && rows.length>1){
+    const products=rows.slice(1);
+    if(rows.length>60 || !products.every(p=>p && Object.keys(p).length===4 &&
+      typeof p.Producto==="string" && p.Producto.trim() && p.Producto.length<=1500 &&
+      typeof p.Descripción==="string" && p.Descripción.length<=1500 &&
+      ["Activo","Inactivo"].includes(p.Estado) && typeof p.Precio==="string" &&
+      /^(0|[1-9]\d{0,4})(\.\d{1,2})?$/.test(p.Precio) && Number(p.Precio)>0)) return false;
+    rows=rows.slice(0,1);
+  }
   const sample = defaults[section];
   return (
     sample &&
@@ -229,6 +238,22 @@ export function render(doc: Document, c: Content) {
     "#comunidad > a",
     resource.PDF || import.meta.env.BASE_URL + "practica.pdf",
   );
+  const catalog=el("#products");
+  catalog.replaceChildren();
+  for(const item of c.Pagos.slice(1).filter(p=>p.Estado==="Activo")){
+    const card=doc.createElement("article");
+    card.className="border-l-4 border-orange-500 bg-white p-6";
+    const title=doc.createElement("h3"), desc=doc.createElement("p"), price=doc.createElement("strong"), action=doc.createElement("a");
+    title.textContent=item.Producto;
+    desc.textContent=item.Descripción;
+    price.textContent="S/ "+Number(item.Precio).toFixed(2);
+    price.className="block my-4 text-2xl";
+    action.className="btn navy";
+    action.textContent="Coordinar pago por WhatsApp";
+    action.href=wa("Hola, quiero confirmar la vacante y pagar "+item.Producto+" por "+price.textContent+" vía Yape o BCP.");
+    card.append(title,desc,price,action); catalog.append(card);
+  }
+  catalog.hidden=!catalog.childElementCount;
   doc.querySelector("#pagos details img")?.remove();
   el("#pagos details").hidden = false;
   set("#pagos details p", "Yape: " + payment.Yape);

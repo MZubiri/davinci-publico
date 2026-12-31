@@ -1,3 +1,4 @@
+import {activeProducts} from "./orders.mjs";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { ledger, amount, modes, seller } from "./orders.mjs";
@@ -60,6 +61,11 @@ async function programs() {
   if (rows.length !== 1) throw Error();
   return rows[0].content?.map((p) => p.Nombre) ?? fallback;
 }
+async function catalog(){
+ const rows=await request(url+"/rest/v1/web_sections?select=content&section=eq.Pagos",{headers:{apikey:key}});
+ if(rows.length!==1)throw Error();
+ return activeProducts(rows[0].content);
+}
 let notices = 0;
 setInterval(() => {
   notices = 0;
@@ -118,11 +124,17 @@ createServer(async (req, res) => {
       return send(200, {
         publicKey,
         amount,
+        products:await catalog(),
         programs: await programs(),
         modes,
         history: store.history(),
       });
     if (name === "start") {
+      if(body.product){
+       const item=(await catalog()).find(p=>p.id===body.product);
+       if(!item || !modes.includes(body.mode))return send(409);
+       return send(200,store.open(item.name,body.mode,item.price,item.id));
+      }
       if (
         !modes.includes(body.mode) ||
         !(await programs()).includes(body.program)
@@ -146,6 +158,7 @@ createServer(async (req, res) => {
       Object.keys(body).length !== 2
     )
       return send(400);
+    if(row.state==="ready" && row.product && !(await catalog()).some(p=>p.id===row.product && p.price===row.price))return send(409);
     const result = await store.pay(ref, token);
     return send(result.state === "ready" ? 409 : 200, result);
   } catch {

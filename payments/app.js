@@ -18,6 +18,7 @@ async function api(name, body = {}) {
     },
     body: JSON.stringify(body),
   });
+  if(res.status===409)throw Error("Producto o sesi\u00f3n no disponible. Recarga la p\u00e1gina.");
   if (res.status === 403) throw Error("Se requiere una cuenta administradora.");
   if (!res.ok)
     throw Error(
@@ -42,7 +43,7 @@ function display(row) {
   choice.hidden = true;
   el("card").hidden = true;
   el("summary").hidden = false;
-  el("summary").textContent = row.program + " · " + row.mode + " · S/ 120.00";
+  el("summary").textContent = row.program + " · " + row.mode + " · S/ "+row.price;
   result.dataset.state = row.state;
   result.textContent =
     states[row.state] +
@@ -75,7 +76,8 @@ el("check").onclick = check;
 el("again").onclick = () => location.reload();
 async function start() {
   const config = await api("config");
-  for (const program of config.programs)
+  for(const p of config.products)el("program").add(new Option(p.name+" - S/ "+p.price,p.id));
+  if(!config.products.length) for (const program of config.programs)
     el("program").add(new Option(program, program));
   for (const mode of config.modes) el("mode").add(new Option(mode, mode));
   for (const row of config.history) {
@@ -103,14 +105,14 @@ async function start() {
     el("recent").hidden = true;
     try {
       const row = await api("start", {
-        program: el("program").value,
+        [config.products.length?"product":"program"]: el("program").value,
         mode: el("mode").value,
       });
       ref = row.ref;
       choice.hidden = true;
       el("summary").hidden = false;
       el("summary").textContent =
-        row.program + " · " + row.mode + " · S/ " + config.amount;
+        row.program + " · " + row.mode + " · S/ " + row.price;
       result.textContent = "Cargando Mercado Pago…";
       await new Promise((resolve, reject) => {
         const sdk = document.createElement("script");
@@ -123,7 +125,7 @@ async function start() {
       el("card").hidden = false;
       await mp.bricks().create("cardPayment", "card", {
         initialization: {
-          amount: Number(config.amount),
+          amount: Number(row.price),
           payer: { email: "test_payer@example.com" },
         },
         customization: { paymentMethods: { maxInstallments: 1 } },
@@ -146,7 +148,8 @@ async function start() {
             result.textContent = "Verificando la orden…";
             try {
               display(await api("order", { ref, token: form.token }));
-            } catch {
+            } catch(e) {
+              if(e.message.startsWith("Producto")){result.textContent=e.message;el("card").hidden=true;el("again").hidden=false;return}
               display({ ...row, state: "checking" });
             }
           },

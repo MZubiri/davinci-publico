@@ -32,3 +32,22 @@ test('pendiente a acreditado según API, no según navegador',async()=>{
  assert.equal((await db.pay(ref,'dummy')).state,'pending')
  state='processed';await db.reconcile(id);assert.equal(db.find(ref).state,'approved');db.close()
 })
+test('conserva el precio del producto y rechaza importes distintos',async()=>{
+ let ref
+ const db=ledger(':memory:',async(path,payload)=>{
+ if(payload){ref=payload.external_reference;assert.equal(payload.total_amount,'85.50');assert.equal(payload.transactions.payments[0].amount,'85.50');return {id}}
+ return JSON.parse(JSON.stringify(good(ref)).replaceAll('120.00','85.50'))
+ })
+ const row=db.open('Mensualidad','Virtual','85.50','catalog-id')
+ assert.equal((await db.pay(row.ref,'dummy')).state,'approved')
+ assert.throws(()=>validateOrder(good(row.ref),row.ref,id,row.price))
+ db.close()
+})
+
+import {activeProducts} from './orders.mjs'
+test('inactivo, eliminado o precio modificado invalida la seleccion',()=>{
+ const p={Producto:'Curso',Precio:'85.50',Estado:'Activo'}
+ const [item]=activeProducts([{},p])
+ assert.equal(item.price,'85.50')
+ for(const next of [[],[{...p,Estado:'Inactivo'}],[{...p,Precio:'12'}],[{...p,Precio:'-1'}]])assert.ok(!activeProducts([{},...next]).some(x=>x.id===item.id))
+})

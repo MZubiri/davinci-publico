@@ -32,21 +32,24 @@ function lock(value: boolean) {
 }
 function draw() {
   get("#editor h1").textContent = section;
-  get("#add").hidden = !multiple.includes(section) || draft.length >= 60;
+  const payments = section === "Pagos";
+  get("#add").textContent = payments ? "+ Crear producto" : "+ Agregar elemento";
+  get("#add").hidden = (!payments && !multiple.includes(section)) || draft.length >= 60;
   const fields = get("#fields");
   fields.replaceChildren();
   draft.forEach((row, index) => {
     const group = document.createElement("fieldset");
     if (draft.length > 1) {
       const legend = document.createElement("legend");
-      legend.textContent = "Elemento " + (index + 1);
+      legend.textContent = payments ? (index ? "Producto "+index : "Medios de pago") : "Elemento " + (index + 1);
       group.append(legend);
     }
-    for (const field of Object.keys(defaults[section][0])) {
+    const product = payments && index > 0;
+    for (const field of Object.keys(product ? row : defaults[section][0])) {
       const label = document.createElement("label");
-      label.textContent = field;
+      label.textContent = field === "Precio" ? "Precio en soles (ej. 85.50)" : field;
       const input =
-        field === "Nivel"
+        field === "Nivel" || field === "Estado"
           ? document.createElement("select")
           : ["Descripción", "Respuesta", "Presencial", "Virtual"].includes(
                 field,
@@ -54,7 +57,7 @@ function draw() {
             ? document.createElement("textarea")
             : document.createElement("input");
       if (input instanceof HTMLSelectElement)
-        for (const n of ["Primaria", "Secundaria", "Preuniversitario"])
+        for (const n of field === "Estado" ? ["Inactivo","Activo"] : ["Primaria", "Secundaria", "Preuniversitario"])
           input.add(new Option(n, n));
       else {
         input.maxLength = 1500;
@@ -64,7 +67,10 @@ function draw() {
         }
       }
       input.value = row[field];
-      input.required = defaults[section][0][field] !== "";
+      if(field==="Precio" && input instanceof HTMLInputElement){
+        input.type="number"; input.min="0.01"; input.max="99999.99"; input.step="0.01";
+      }
+      input.required = product ? field!=="Descripción" : defaults[section][0][field] !== "";
       input.oninput = () => {
         row[field] = input.value;
         dirty = true;
@@ -115,10 +121,10 @@ function draw() {
         group.append(file);
       }
     }
-    if (multiple.includes(section) && draft.length > 1) {
+    if (product || (multiple.includes(section) && draft.length > 1)) {
       const remove = document.createElement("button");
       remove.type = "button";
-      remove.textContent = "Quitar elemento";
+      remove.textContent = product ? "Quitar producto" : "Quitar elemento";
       remove.onclick = () => {
         draft.splice(index, 1);
         dirty = true;
@@ -151,7 +157,8 @@ function check() {
   return true;
 }
 get("#add").onclick = () => {
-  draft.push(
+  if(section==="Pagos") draft.push({Producto:"",Descripción:"",Precio:"",Estado:"Inactivo"});
+  else draft.push(
     Object.fromEntries(
       Object.keys(defaults[section][0]).map((k) => [
         k,

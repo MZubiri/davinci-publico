@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 export const amount = "120.00";
 export const seller = 3978962756;
 export const modes = ["Presencial", "Virtual"];
-export function validateOrder(order, ref, id) {
+export function validateOrder(order, ref, id, expected=amount) {
   const payments = order.transactions?.payments;
   const p = payments?.[0];
   if (
@@ -13,9 +13,9 @@ export function validateOrder(order, ref, id) {
     Number(order.user_id) !== seller ||
     order.currency !== "PEN" ||
     order.country_code !== "PER" ||
-    Number(order.total_amount) !== 120 ||
+    Number(order.total_amount) !== Number(expected) ||
     payments?.length !== 1 ||
-    Number(p.amount) !== 120 ||
+    Number(p.amount) !== Number(expected) ||
     !p.id
   )
     throw Error("Invalid order");
@@ -24,8 +24,8 @@ export function validateOrder(order, ref, id) {
     order.status_detail === "accredited" &&
     p.status === "processed" &&
     p.status_detail === "accredited" &&
-    Number(order.total_paid_amount) === 120 &&
-    Number(p.paid_amount) === 120
+    Number(order.total_paid_amount) === Number(expected) &&
+    Number(p.paid_amount) === Number(expected)
   )
     return "approved";
   if (
@@ -47,21 +47,24 @@ export function ledger(path, mp) {
   db.exec(
     `CREATE TABLE IF NOT EXISTS orders(ref TEXT PRIMARY KEY,program TEXT,mode TEXT,state TEXT,id TEXT UNIQUE,payment TEXT,created INTEGER,updated INTEGER);`,
   );
+  const columns=db.prepare("PRAGMA table_info(orders)").all().map(c=>c.name);
+  if(!columns.includes("price")) db.exec("ALTER TABLE orders ADD COLUMN price TEXT NOT NULL DEFAULT '120.00'");
+  if(!columns.includes("product")) db.exec("ALTER TABLE orders ADD COLUMN product TEXT");
   const find = (ref) => db.prepare("SELECT * FROM orders WHERE ref=?").get(ref);
-  function open(program, mode) {
+  function open(program, mode, price=amount, product=null) {
     const ref = "DV-" + randomUUID();
-    db.prepare("INSERT INTO orders VALUES(?,?,?,'ready',NULL,NULL,?,?)").run(
+    db.prepare("INSERT INTO orders VALUES(?,?,?,'ready',NULL,NULL,?,?,?,?)").run(
       ref,
       program,
       mode,
       Date.now(),
-      Date.now(),
+      Date.now(),price,product,
     );
     return find(ref);
   }
   async function verify(ref, id) {
     const data = await mp("/v1/orders/" + id);
-    const state = validateOrder(data, ref, id);
+    const state = validateOrder(data, ref, id,find(ref).price);
     db.prepare(
       "UPDATE orders SET state=?,payment=?,updated=? WHERE ref=? AND id=? AND state IN ('pending','checking')",
     ).run(state, data.transactions.payments[0].id, Date.now(), ref, id);
@@ -74,6 +77,7 @@ export function ledger(path, mp) {
       )
       .run(Date.now(), ref, Date.now() - 1800000);
     if (!claimed.changes) return find(ref);
+    const amount=find(ref).price;
     const payload = {
       type: "online",
       processing_mode: "automatic",
@@ -117,7 +121,8 @@ export function ledger(path, mp) {
       return;
     const order = await mp("/v1/orders/" + id);
     const ref = order.external_reference;
-    validateOrder(order, ref, id);
+    if(!find(ref))return;
+    validateOrder(order, ref, id,find(ref).price);
     if (
       db
         .prepare(
@@ -140,4 +145,12 @@ export function ledger(path, mp) {
         .all(),
     close: () => db.close(),
   };
+}
+
+import {createHash} from "node:crypto";
+export function activeProducts(content){
+ return (content??[]).slice(1).filter(p=>p.Estado==="Activo" && typeof p.Producto==="string" && p.Producto.trim() && /^(0|[1-9]\d{0,4})(\.\d{1,2})?$/.test(p.Precio) && Number(p.Precio)>0).map(p=>({
+ id:createHash("sha256").update(JSON.stringify([p.Producto,p.Descripción,p.Precio])).digest("hex"),
+ name:p.Producto,price:Number(p.Precio).toFixed(2)
+ }));
 }
