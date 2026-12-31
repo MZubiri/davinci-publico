@@ -242,16 +242,16 @@ export function render(doc: Document, c: Content) {
   catalog.replaceChildren();
   for(const item of c.Pagos.slice(1).filter(p=>p.Estado==="Activo")){
     const card=doc.createElement("article");
-    card.className="border-l-4 border-orange-500 bg-white p-6";
+    card.className="fee-item";
     const title=doc.createElement("h3"), desc=doc.createElement("p"), price=doc.createElement("strong"), action=doc.createElement("a");
     title.textContent=item.Producto;
     desc.textContent=item.Descripción;
     price.textContent="S/ "+Number(item.Precio).toFixed(2);
-    price.className="block my-4 text-2xl";
+    price.className="fee-price";
     action.className="btn navy";
     action.textContent="Coordinar pago por WhatsApp";
     action.href=wa("Hola, quiero confirmar la vacante y pagar "+item.Producto+" por "+price.textContent+" vía Yape o BCP.");
-    card.append(title,desc,price,action); catalog.append(card);
+    desc.hidden=!item.Descripción;card.append(title,price,desc,action); catalog.append(card);
   }
   catalog.hidden=!catalog.childElementCount;
   doc.querySelector("#pagos details img")?.remove();

@@ -47,7 +47,8 @@ function display(row) {
   if(row.student)el("summary").textContent+=" · "+row.student+" · "+row.guardian;
   result.dataset.state = row.state;
   result.textContent =
-    states[row.state] +
+    (row.detail==="rejected_by_issuer" ? "El emisor rechazó el pago de prueba." : states[row.state]) +
+    (row.state==="rejected" ? "\nPara simular una aprobación, inicia otra prueba con APRO como titular de la tarjeta y DNI 12345678." : "") +
     "\nReferencia: " +
     row.ref +
     (row.id ? "\nOrder ID: " + row.id : "") +
@@ -151,7 +152,7 @@ async function start() {
           onReady: () => {
             busy = false;
             result.textContent =
-              "Usa la Mastercard de prueba. No ingreses una tarjeta real.";
+              "Solo Mastercard de prueba. Para aprobar: titular APRO y DNI 12345678. No uses datos reales.";
           },
           onError: () => {
             if (!busy) result.textContent = "Revisa los datos de prueba.";

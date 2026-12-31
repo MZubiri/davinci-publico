@@ -37,15 +37,43 @@ function draw() {
   get("#add").hidden = (!payments && !multiple.includes(section)) || draft.length >= 60;
   const fields = get("#fields");
   fields.replaceChildren();
+  const catalog=document.createElement("div");
+  if(payments){
+    catalog.className="admin-products";
+    const heading=document.createElement("h2");
+    heading.textContent="Productos y tarifas";
+    const help=document.createElement("p");
+    help.textContent="Solo los productos activos se muestran en la web al publicar los cambios.";
+    catalog.append(heading,help);
+    fields.append(catalog);
+  }
   draft.forEach((row, index) => {
     const group = document.createElement("fieldset");
-    if (draft.length > 1) {
+    if (!payments && draft.length > 1) {
       const legend = document.createElement("legend");
       legend.textContent = payments ? (index ? "Producto "+index : "Medios de pago") : "Elemento " + (index + 1);
       group.append(legend);
     }
     const product = payments && index > 0;
-    for (const field of Object.keys(product ? row : defaults[section][0])) {
+    const details=document.createElement("details");
+    const summary=document.createElement("summary");
+    const name=document.createElement("strong"),price=document.createElement("span"),state=document.createElement("small");
+    function refreshSummary(){
+      name.textContent=product ? row.Producto.trim()||"Nuevo producto" : "Yape, BCP y código QR";
+      price.textContent=row.Precio ? "S/ "+Number(row.Precio).toFixed(2) : "";
+      state.textContent=row.Estado;
+      state.dataset.active=String(row.Estado==="Activo");
+    }
+    if(payments){
+      refreshSummary();
+      summary.append(name);
+      if(product)summary.append(price,state);
+      details.append(summary,group);
+      details.open=product&&!row.Producto;
+      group.className=product?"product-form":"accounts";
+      group.addEventListener("invalid",()=>details.open=true,true);
+    }
+    for (const field of product ? ["Producto","Descripción","Precio","Estado"] : Object.keys(defaults[section][0])) {
       const label = document.createElement("label");
       label.textContent = field === "Precio" ? "Precio en soles (ej. 85.50)" : field;
       const input =
@@ -66,6 +94,11 @@ function draw() {
           input.placeholder = "https://…";
         }
       }
+      if(product){
+        label.dataset.field=field;
+        label.firstChild!.textContent=({Producto:"Nombre del producto",Descripción:"Descripción (opcional)",Precio:"Precio (S/)",Estado:"Visibilidad en la web"} as Record<string,string>)[field];
+        if(!(input instanceof HTMLSelectElement))input.placeholder=field==="Producto"?"Ej. Mensualidad de marzo":field==="Precio"?"0.00":"Indica el nivel, la modalidad o el periodo que incluye.";
+      }
       input.value = row[field];
       if(field==="Precio" && input instanceof HTMLInputElement){
         input.type="number"; input.min="0.01"; input.max="99999.99"; input.step="0.01";
@@ -73,6 +106,7 @@ function draw() {
       input.required = product ? field!=="Descripción" : defaults[section][0][field] !== "";
       input.oninput = () => {
         row[field] = input.value;
+        if(product)refreshSummary();
         dirty = true;
         feedback.textContent = "";
       };
@@ -126,13 +160,16 @@ function draw() {
       remove.type = "button";
       remove.textContent = product ? "Quitar producto" : "Quitar elemento";
       remove.onclick = () => {
+        if(product && row.Producto && !confirm("¿Quitar este producto del catálogo?"))return;
         draft.splice(index, 1);
         dirty = true;
         draw();
       };
       group.append(remove);
     }
-    fields.append(group);
+    if(product)catalog.append(details);
+    else if(payments)fields.append(details);
+    else fields.append(group);
   });
 }
 function openSection(name: string) {
@@ -168,6 +205,7 @@ get("#add").onclick = () => {
   );
   dirty = true;
   draw();
+  if(section==="Pagos")document.querySelector<HTMLInputElement>(".admin-products details:last-child input")?.focus();
 };
 get("#undo").onclick = () => openSection(section);
 get("#preview").onclick = () => {

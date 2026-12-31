@@ -1,4 +1,4 @@
-﻿import pg from 'pg'
+import pg from 'pg'
 import {randomUUID,createHmac,timingSafeEqual} from 'node:crypto'
 import {validateOrder} from './orders.mjs'
 import writeExcelFile from 'write-excel-file/node'
@@ -20,8 +20,8 @@ export async function database(mp){
  await query(`CREATE TABLE IF NOT EXISTS products(id text primary key, name text not null,price numeric(7,2) not null check(price>0));
  CREATE TABLE IF NOT EXISTS students(id uuid primary key,student text not null,guardian text not null,email text not null);
  CREATE TABLE IF NOT EXISTS orders(ref text primary key,product text not null references products, family uuid not null references students,mode text not null,state text not null default 'ready',id text unique,created timestamptz default now());
- CREATE TABLE IF NOT EXISTS payments(payment text primary key,ref text unique not null references orders,state text not null,updated timestamptz default now());`)
- const view=`select o.ref,o.id,o.mode,o.state,o.product,o.created,p.name as program,p.price,s.student,s.guardian,s.email,t.payment from orders o join products p on p.id=o.product join students s on s.id=o.family left join payments t on t.ref=o.ref`
+ CREATE TABLE IF NOT EXISTS payments(payment text primary key,ref text unique not null references orders,state text not null,updated timestamptz default now()); ALTER TABLE payments ADD COLUMN IF NOT EXISTS detail text;`)
+ const view=`select o.ref,o.id,o.mode,o.state,o.product,o.created,p.name as program,p.price,s.student,s.guardian,s.email,t.payment,t.detail from orders o join products p on p.id=o.product join students s on s.id=o.family left join payments t on t.ref=o.ref`
  const find=async ref=>(await query(view+' where o.ref=$1',[ref]))[0]
  async function open(item,b){
  const ref='DV-'+randomUUID()
@@ -37,7 +37,7 @@ export async function database(mp){
  if(!row)return
  const state=validateOrder(data,ref,id,row.price)
  await query(`with changed as (update orders set state=$1,id=$2 where ref=$3 and (id=$2 or id is null) and state in ('pending','checking') returning ref)
- insert into payments(payment,ref,state) select $4,ref,$1 from changed on conflict(ref) do update set state=excluded.state,updated=now()`,[state,id,ref,data.transactions.payments[0].id])
+ insert into payments(payment,ref,state,detail) select $4,ref,$1,$5 from changed on conflict(ref) do update set state=excluded.state,detail=excluded.detail,updated=now()`,[state,id,ref,data.transactions.payments[0].id,data.transactions.payments[0].status_detail])
  return find(ref)
  }
  async function pay(ref,token){
