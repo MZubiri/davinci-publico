@@ -232,7 +232,7 @@ p {
   border-color: var(--orange);
   color: var(--blue);
 }
-article:not([hidden]) {
+#programas article:not([hidden]) {
   display: grid;
   align-items: center;
   grid-template-columns: 1.1fr 2fr auto;
@@ -289,7 +289,7 @@ details[open] summary:after {
 }
 #products:not([hidden]){display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin:28px 0}
 #products .fee-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px 18px;padding:22px;background:white;border:1px solid #ceddea;border-top:4px solid #0074ba;overflow-wrap:anywhere}
-#products .fee-item img{grid-column:1/-1;display:block;width:100%;height:auto;max-height:300px;object-fit:contain;background:#f2f7fc}
+#products .fee-item img{grid-column:1/-1;display:block;width:100%;height:clamp(160px,52vw,300px);object-fit:contain;background:#f2f7fc}
 #products h3{margin:0;display:block;color:#102d56}
 #products p{grid-column:1/-1;margin:0;white-space:pre-line}
 #products .fee-price{font:800 23px var(--title);color:#0065a4}
@@ -340,8 +340,10 @@ select {
 }
 @media (max-width: 1000px) {
   #toggle {
-    display: block;
-    margin-left: 16px;
+    display: grid;
+    place-items:center;
+    width:44px;height:44px;
+    margin-left: 4px;
   }
   header .btn {
     margin-left: auto;
@@ -349,7 +351,10 @@ select {
   nav {
     display: none;
   }
+  nav.open a {min-height:44px}
   nav.open {
+    max-height:calc(100dvh - 154px);
+    overflow:auto;
     display: grid;
     position: absolute;
     top: 100%;
@@ -443,7 +448,7 @@ select {
   .block {
     padding: 48px 0;
   }
-  article:not([hidden]) {
+  #programas article:not([hidden]) {
     grid-template-columns: 1fr;
     gap: 12px;
     justify-items: start;
@@ -472,4 +477,31 @@ select {
   .brand strong {
     font-size: 14px;
   }
+}
+
+.quick-actions .pay-shortcut,.quick-actions .wa span{display:none}
+@media(max-width:800px){
+  html{scroll-padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+  .quick-actions{
+    position:fixed;inset:auto 0 0;z-index:6;display:grid;grid-template-columns:1fr 1fr;
+    background:white;border-top:1px solid #c4d5e4;
+    padding:7px 4% calc(7px + env(safe-area-inset-bottom));gap:8px;
+  }
+  .quick-actions .pay-shortcut,.quick-actions .wa{
+    display:flex;position:static;align-items:center;justify-content:center;gap:7px;
+    width:auto;height:46px;color:white;font-size:16px;font-weight:700;
+    border:0;border-radius:4px;box-shadow:none;
+  }
+  .quick-actions .pay-shortcut{background:#102d56}
+  .quick-actions .wa{background:#08764b}
+  .quick-actions .wa span{display:inline}
+  .quick-actions .wa svg{width:23px}
+  footer .block{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+  #products .fee-item{justify-items:stretch}
+  #products .btn{width:100%;min-height:48px}
+}
+@media(max-width:480px){
+  .filters{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+  .filters button{min-height:46px}
+  .brand{letter-spacing:.1em}
 }

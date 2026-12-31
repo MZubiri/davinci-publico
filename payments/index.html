@@ -144,6 +144,19 @@
       .paid #result{display:none}
       @media(max-width:480px){.paid{margin-top:18px}#receipt dl{margin:0 16px}.receipt-top{padding:20px 10px 16px}#paid-total{font-size:36px}header{padding:12px;gap:7px;font-size:13px}}
       @media print{body{background:white}header{background:white;color:#102d56}header a,.share-actions,#share-note,.paid #again{display:none}#receipt{break-inside:avoid}}
+      #choice label{min-width:0}
+      #program{max-width:100%;text-overflow:ellipsis}
+      #choice input,#choice select{min-width:0;font-size:16px}
+      #choice button{min-height:48px}
+      @media(max-width:480px){
+        main:not(.paid){margin:22px auto;padding:0 14px}
+        #choice{padding:16px}
+        header{flex-wrap:wrap}
+        header a{padding:8px 0}
+        #choice button{font-size:16px}
+        #choice label{font-size:16px}
+        #choice input,#choice select{margin-bottom:14px}
+      }
     </style>
   </head>
   <body>

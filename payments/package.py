@@ -6,7 +6,7 @@ app=P('payments/app.js').read_text(encoding='utf8').replace('__SUPABASE_URL__',e
 programs=subprocess.check_output(['node','--input-type=module','-e',"import {levels} from './src/data.ts';console.log(JSON.stringify(levels.map(x=>x[1])))"])
 assert len(json.loads(programs))>0
 with tarfile.open('.mp-build.tar.gz','w:gz') as tar:
- for name in ['database.mjs','infrastructure.test.mjs','Dockerfile','package.json','package-lock.json','orders.mjs','server.mjs','index.html','compose.yaml']:
+ for name in ['catalog.mjs','database.mjs','infrastructure.test.mjs','Dockerfile','package.json','package-lock.json','orders.mjs','server.mjs','index.html','compose.yaml']:
   tar.add('payments/'+name,arcname=name if name=='compose.yaml' else 'app/'+name)
  tar.add('node_modules/@supabase/supabase-js/dist/umd/supabase.js',arcname='app/supabase.js')
  for name,data in {'app/app.js':app.encode(),'app/programs.json':programs}.items():

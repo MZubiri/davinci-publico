@@ -11,7 +11,7 @@ async function api(name,body={}){
  headers.Authorization="Bearer "+session.access_token;
  }
  const response=await fetch("./"+name,{method:"POST",headers,body:JSON.stringify(body)});
- if(!response.ok)throw Error(({400:"Revisa los nombres y el correo.",403:"Acceso restringido.",409:"El producto cambió o no está disponible. Recarga la página.",429:"Espera un minuto antes de volver a consultar."})[response.status]||"No se pudo confirmar la operación. Verifica su estado antes de repetirla.");
+ if(!response.ok)throw Error(({400:"Revisa los nombres y el correo.",403:"Acceso restringido.",409:"El producto cambió o no está disponible. Recarga la página.",425:"Estamos preparando tu pago. Vuelve a intentarlo en unos segundos sin cambiar los datos.",429:"Espera un minuto antes de volver a consultar."})[response.status]||"No se pudo confirmar la operación. Verifica su estado antes de repetirla.");
  return name==="excel"?response.blob():response.json();
 }
 function showReceipt(row){
@@ -90,8 +90,14 @@ async function start(){
  el("check").onclick=check;return check()
  }
  const {products,modes}=await api("config");
- if(!products.length){el("intro").hidden=true;result.textContent="No hay productos disponibles para pago en línea.";return}
- for(const p of products)el("program").add(new Option(p.name,p.id,false,p.index===Number(params.get("producto"))));
+ if(!products.length){el("intro").hidden=true;result.textContent="No hay productos disponibles para pago en línea.";el("again").hidden=false;return}
+ const requested=params.get("producto");
+ if(requested!==null && !products.some(p=>p.slug===requested)){
+   el("intro").hidden=true;
+   result.textContent="Este enlace ya no está disponible. Vuelve al catálogo para elegir el producto correcto.";
+   el("again").hidden=false;return;
+ }
+ for(const p of products)el("program").add(new Option(p.name,p.id,false,p.slug===requested));
  for(const m of modes)el("mode").add(new Option(m,m));
  const total=()=>el("total").textContent="Total: S/ "+products.find(p=>p.id===el("program").value).price;
  el("program").onchange=total;total();choice.hidden=false;result.textContent="";

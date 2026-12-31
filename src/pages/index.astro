@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   Users,
   Menu,
+  CreditCard,
   Monitor,
   MapPin,
   MessageCircle,
@@ -251,7 +252,7 @@ const benefits = [
                     {
                       [
                         "Confirma por WhatsApp el nivel, modalidad, vacante y monto antes de pagar.",
-                        "Elige un producto y paga con Mercado Pago, o utiliza Yape o BCP.",
+                        "Paga por Yape o BCP y verifica el titular antes de confirmar.",
                         "Si pagaste por Yape o BCP, adjunta la captura en WhatsApp e indica el nombre completo del alumno y su grupo. Espera la confirmación del equipo.",
                       ][i]
                     }
@@ -345,6 +346,8 @@ const benefits = [
         </form>
       </div>
     </footer>
+    <div class="quick-actions" role="group" aria-label="Accesos rápidos">
+    <a href="#pagos" class="pay-shortcut"><CreditCard size={21} /> Pagos</a>
     <a
       class="wa"
       aria-label="Escribir por WhatsApp"
@@ -364,7 +367,9 @@ const benefits = [
           d="M10 10q2-2 3 0l1.4 3q.3.7-1.4 2 1 3 5 4l1.6-2 4 2q0 4-4 4-7-1-10-9-.6-2 .4-4"
         />
       </svg>
+      <span>WhatsApp</span>
     </a>
+    </div>
     <script>
       import { hydrate, channelName } from "../cms";
       function refresh() {
@@ -393,8 +398,11 @@ const benefits = [
         menu(!nav.classList.contains("open")),
       );
       nav.addEventListener("click", () => menu(false));
+      document.addEventListener("click", (event) => {
+        if(event.target instanceof Node && !toggle.contains(event.target) && !nav.contains(event.target))menu(false);
+      });
       document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") menu(false);
+        if (e.key === "Escape" && nav.classList.contains("open")) {menu(false);(toggle as HTMLElement).focus();}
       });
       function syncHash() {
         const hash = location.hash || "#inicio";
@@ -418,7 +426,7 @@ const benefits = [
             item.setAttribute("aria-pressed", String(item === b)),
           );
           document
-            .querySelectorAll<HTMLElement>("article")
+            .querySelectorAll<HTMLElement>("#programas article[data-level]")
             .forEach(
               (row) =>
                 (row.hidden =

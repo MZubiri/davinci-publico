@@ -1,3 +1,4 @@
+import { photoVariants } from "./photos";
 import { createClient } from "@supabase/supabase-js";
 import {
   channelName,
@@ -43,7 +44,7 @@ function draw() {
     const heading=document.createElement("h2");
     heading.textContent="Productos y tarifas";
     const help=document.createElement("p");
-    help.textContent="Solo los productos activos se muestran en la web al publicar los cambios.";
+    help.textContent="Los productos inactivos son borradores. Activa solo los que quieras vender con cobros reales.";
     catalog.append(heading,help);
     fields.append(catalog);
   }
@@ -106,6 +107,7 @@ function draw() {
       input.required = product ? !["Descripción","Foto"].includes(field) : defaults[section][0][field] !== "";
       input.oninput = () => {
         row[field] = input.value;
+        if (field === "Foto") delete row.FotoMovil;
         if(product)refreshSummary();
         dirty = true;
         feedback.textContent = "";
@@ -132,16 +134,21 @@ function draw() {
           lock(true);
           feedback.textContent = "Subiendo archivo público…";
           try {
-            const bucket = db.storage.from("web-media"),
-              path =
-                section +
-                "/" +
-                crypto.randomUUID() +
-                "." +
-                f.type.split("/")[1];
-            const { error } = await bucket.upload(path, f);
-            if (error) throw error;
-            row[field] = input.value = bucket.getPublicUrl(path).data.publicUrl;
+            const bucket = db.storage.from("web-media");
+            const upload=async(blob:Blob)=>{
+              const path=section+"/"+crypto.randomUUID()+"."+blob.type.split("/")[1];
+              const {error}=await bucket.upload(path,blob,{cacheControl:"31536000"});
+              if(error) throw error;
+              return bucket.getPublicUrl(path).data.publicUrl;
+            };
+            if(field==="Foto"){
+              const {main,small}=await photoVariants(f,!product);
+              const photo=await upload(main.blob);
+              const mobile=small?await upload(small.blob):"";
+              row.Foto=input.value=photo;
+              if(mobile)row.FotoMovil=mobile;
+              else delete row.FotoMovil;
+            }else row[field]=input.value=await upload(f);
             input.dispatchEvent(new Event("change"));
             dirty = true;
             feedback.textContent =
@@ -162,6 +169,11 @@ function draw() {
           input.addEventListener("input",show);input.addEventListener("change",show);show();
           label.append(file,preview);
         }else group.append(file);
+        if(field==="Foto"){
+          const hint=document.createElement("small");
+          hint.textContent="JPG, PNG o WebP · Máximo 5 MB. Las fotos subidas se optimizan automáticamente.";
+          group.append(hint);
+        }
       }
     }
     if (product || (multiple.includes(section) && draft.length > 1)) {
@@ -186,6 +198,9 @@ function openSection(name: string) {
     return;
   section = name;
   draft = structuredClone(data[name]);
+  if(name==="Pagos")for(const item of draft.slice(1)){
+    if(!item.Id){item.Id=crypto.randomUUID();item.Estado="Inactivo";}
+  }
   dirty = false;
   feedback.textContent = "";
   document
@@ -203,7 +218,7 @@ function check() {
   return true;
 }
 get("#add").onclick = () => {
-  if(section==="Pagos") draft.push({Producto:"",Descripción:"",Precio:"",Estado:"Inactivo"});
+  if(section==="Pagos") draft.push({Id:crypto.randomUUID(),Producto:"",Descripción:"",Precio:"",Estado:"Inactivo"});
   else draft.push(
     Object.fromEntries(
       Object.keys(defaults[section][0]).map((k) => [
@@ -242,6 +257,10 @@ get("#close").onclick = () => dialog.close();
 editor.onsubmit = async (e) => {
   e.preventDefault();
   if (busy || !check()) return;
+  if(section==="Pagos"){
+    const activate=draft.slice(1).filter(item=>item.Estado==="Activo"&&!data.Pagos.slice(1).some(prev=>prev.Id===item.Id&&prev.Estado==="Activo"&&prev.Precio===item.Precio&&prev.Producto===item.Producto));
+    if(activate.length&&!confirm("¿Publicar para cobros REALES con Mercado Pago?\n"+activate.map(item=>item.Producto+" · S/ "+Number(item.Precio).toFixed(2)).join("\n")))return;
+  }
   if (!db) {
     data[section] = structuredClone(draft);
     dirty = false;

@@ -150,7 +150,7 @@ export function ledger(path, mp) {
 import {createHash} from "node:crypto";
 export function activeProducts(content){
  return (content??[]).slice(1).filter(p=>p.Estado==="Activo" && typeof p.Producto==="string" && p.Producto.trim() && /^(0|[1-9]\d{0,4})(\.\d{1,2})?$/.test(p.Precio) && Number(p.Precio)>0).map(p=>({
- id:createHash("sha256").update(JSON.stringify([p.Producto,p.Descripción,p.Precio])).digest("hex"),
+ id:createHash("sha256").update(JSON.stringify([p.Id,p.Producto,p.Descripción,p.Precio])).digest("hex"),
  name:p.Producto,price:Number(p.Precio).toFixed(2)
  }));
 }

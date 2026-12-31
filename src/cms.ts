@@ -1,3 +1,4 @@
+import { catalog as published, productId } from "../payments/catalog.mjs";
 import { levels, guides } from "./data";
 export const endpoint = import.meta.env.PUBLIC_SUPABASE_URL;
 export const key = import.meta.env.PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -103,12 +104,20 @@ export const urls = [
 export function valid(section: string, rows: Row[]) {
   if(section==="Pagos" && Array.isArray(rows) && rows.length>1){
     const products=rows.slice(1);
-    if(rows.length>60 || !products.every(p=>p && Object.keys(p).every(k=>["Producto","Precio","Descripción","Estado","Foto"].includes(k)) && (p.Foto===undefined||p.Foto===""||(typeof p.Foto==="string"&&/^https:\/\//.test(p.Foto)&&p.Foto.length<=1500)) &&
+    const ids=products.map(p=>p?.Id).filter(id=>id!==undefined);
+    if(ids.some(id=>typeof id!=="string"||!productId.test(id)) || new Set(ids).size!==ids.length)return false;
+    if(rows.length>60 || !products.every(p=>p && Object.keys(p).every(k=>["Producto","Precio","Descripción","Estado","Foto","Id","FotoMovil"].includes(k)) && (p.Foto===undefined||p.Foto===""||(typeof p.Foto==="string"&&/^https:\/\//.test(p.Foto)&&p.Foto.length<=1500)) &&
+      (!p.FotoMovil || (typeof p.FotoMovil==="string" && p.FotoMovil.length<=1500 && /^https:\/\/[^\s,]+$/.test(p.FotoMovil))) &&
       typeof p.Producto==="string" && p.Producto.trim() && p.Producto.length<=1500 &&
       typeof p.Descripción==="string" && p.Descripción.length<=1500 &&
       ["Activo","Inactivo"].includes(p.Estado) && typeof p.Precio==="string" &&
       /^(0|[1-9]\d{0,4})(\.\d{1,2})?$/.test(p.Precio) && Number(p.Precio)>0)) return false;
     rows=rows.slice(0,1);
+  }
+  if(section==="Portada" && Array.isArray(rows) && rows[0]?.FotoMovil!==undefined){
+    const {FotoMovil,...cover}=rows[0];
+    if(rows.length!==1 || typeof FotoMovil!=="string" || !/^https:\/\/[^\s,]+$/.test(FotoMovil) || FotoMovil.length>1500)return false;
+    rows=[cover];
   }
   const sample = defaults[section];
   return (
@@ -152,7 +161,8 @@ export function render(doc: Document, c: Content) {
   img.dataset.original ??= img.src;
   img.dataset.sources ??= img.srcset;
   if (p.Foto) {
-    img.removeAttribute("srcset");
+    if(p.FotoMovil && !/[\s,]/.test(p.Foto))img.srcset=p.FotoMovil+" 640w, "+p.Foto+" 1536w";
+    else img.removeAttribute("srcset");
     img.src = p.Foto;
   } else if (img.src !== img.dataset.original) {
     img.srcset = img.dataset.sources;
@@ -240,7 +250,7 @@ export function render(doc: Document, c: Content) {
   );
   const catalog=el("#products");
   catalog.replaceChildren();
-  for(const item of c.Pagos.slice(1).filter(p=>p.Estado==="Activo"&&!/^prueba 2[.]0$/i.test(p.Producto.trim()))){
+  for(const item of published(c.Pagos)){
     const card=doc.createElement("article");
     card.className="fee-item";
     const title=doc.createElement("h3"), desc=doc.createElement("p"), price=doc.createElement("strong"), action=doc.createElement("a");
@@ -250,13 +260,22 @@ export function render(doc: Document, c: Content) {
     price.className="fee-price";
     action.className="btn navy";
     if(item.Foto){
-      const img=doc.createElement("img");img.src=item.Foto;img.loading="lazy";img.alt=item.Producto;img.onerror=()=>img.remove();card.append(img);
+      const img=doc.createElement("img");
+      img.loading="lazy";img.decoding="async";img.alt=item.Producto;
+      if(item.FotoMovil && !/[\s,]/.test(item.Foto)){
+        img.sizes="(max-width: 500px) 88vw, (max-width: 800px) 80vw, 520px";
+        img.srcset=item.FotoMovil+" 480w, "+item.Foto+" 1200w";
+      }
+      img.src=item.Foto;img.onerror=()=>img.remove();card.append(img);
     }
     action.textContent="Pagar con Mercado Pago";
-    action.href="/pagar/?producto="+c.Pagos.indexOf(item);
+    action.href="/pagar/?producto="+item.Id;
     desc.hidden=!item.Descripción;card.append(title,price,desc,action); catalog.append(card);
   }
   catalog.hidden=!catalog.childElementCount;
+  set("#pagos ol li:nth-child(2) p",catalog.hidden
+    ? "Paga por Yape o BCP y verifica el titular antes de confirmar."
+    : "Elige un producto y paga con Mercado Pago, o utiliza Yape o BCP.");
   doc.querySelector("#pagos details img")?.remove();
   el("#pagos details").hidden = false;
   set("#pagos details p", "Yape: " + payment.Yape);
