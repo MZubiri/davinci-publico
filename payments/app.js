@@ -14,6 +14,30 @@ async function api(name,body={}){
  if(!response.ok)throw Error(({400:"Revisa los nombres y el correo.",403:"Acceso restringido.",409:"El producto cambió o no está disponible. Recarga la página.",429:"Espera un minuto antes de volver a consultar."})[response.status]||"No se pudo confirmar la operación. Verifica su estado antes de repetirla.");
  return name==="excel"?response.blob():response.json();
 }
+function showReceipt(row){
+ const date=row.approvedAt?new Date(row.approvedAt).toLocaleString("es-PE",{dateStyle:"long",timeStyle:"short",timeZone:"America/Lima"})+" · Lima":"";
+ const total="S/ "+Number(row.price).toFixed(2);
+ document.title="Constancia de pago · Grupo Da Vinci";
+ document.querySelector("main").classList.add("paid");
+ document.querySelector("main > h1").hidden=true;
+ for(const [key,value] of Object.entries({total,date,product:row.program,mode:row.mode,number:row.payment,ref:row.ref}))el("paid-"+key).textContent=value;
+ const text=["Grupo Da Vinci · Pago acreditado",total,date,row.program,row.mode,"Mercado Pago · Operación "+row.payment,"Referencia: "+row.ref].filter(Boolean).join("\n");
+ const note=el("share-note");
+ el("whatsapp").href="https://wa.me/?text="+encodeURIComponent(text);
+ el("print").onclick=()=>window.print();
+ el("copy").onclick=async()=>{
+ try{await navigator.clipboard.writeText(text);note.textContent="Datos copiados."}
+ catch{const area=document.createElement("textarea");area.value=text;area.readOnly=true;area.style.width="100%";note.replaceChildren(area);area.select()}
+ };
+ el("share").hidden=!navigator.share;
+ if(!navigator.share)el("whatsapp").textContent="Compartir por WhatsApp";
+ el("share").onclick=async()=>{
+ try{await navigator.share({title:document.title,text})}
+ catch(e){if(e.name!=="AbortError")note.textContent="Usa WhatsApp o copia los datos."}
+ };
+ el("receipt").hidden=el("sharing").hidden=el("again").hidden=false;
+ el("check").hidden=true;
+}
 async function start(){
  el("again").onclick=()=>location.assign("/#pagos");
  if(admin){
@@ -57,6 +81,7 @@ async function start(){
  el("check").disabled=true;
  try{
  const row=await api("status",{ref,access});
+ if(row.state==="approved"&&row.payment)return showReceipt(row);
  result.dataset.state=row.state;
  result.textContent=[states[row.state],row.program+" · S/ "+row.price,row.ref,row.payment?"Pago: "+row.payment:"",row.state==="pending"?"No repitas el pago. Consulta de nuevo en unos minutos.":""].join("\n");
  el("check").hidden=row.state!=="pending";el("again").hidden=false;

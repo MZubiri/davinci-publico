@@ -119,6 +119,31 @@
       #choice label:last-of-type,#total,#choice button{grid-column:1/-1}
       #total{font-size:21px;font-weight:750;margin:0 0 18px;color:#0068aa}
       @media(max-width:600px){#choice{grid-template-columns:1fr}header{font-size:14px}}
+      .paid{max-width:598px;margin:32px auto;padding:0 16px}
+      .paid h1{font-size:23px;margin:0;letter-spacing:-.5px}
+      #receipt{background:white;border:1px solid #d6e1ec;border-radius:10px;overflow:hidden}
+      .receipt-top{text-align:center;padding:28px 16px 22px;position:relative}
+      .receipt-top:before{content:"";position:absolute;inset:0 0 auto;height:5px;background:linear-gradient(110deg,#0076bd 74%,#ff5916 74% 94%,#ffcf00 94%)}
+      .receipt-top svg{display:block;margin:0 auto 10px}
+      #paid-total{font-size:42px;font-weight:800;letter-spacing:-1.6px;line-height:1.35}
+      #paid-date{font-size:14px;color:#50677e}
+      #receipt dl{border-top:2px dashed #dce5ef;margin:0 24px;padding:16px 0}
+      #receipt dl div{display:flex;justify-content:space-between;gap:18px;font-size:15px;padding:6px 0}
+      #receipt dt{color:#54677c}
+      #receipt dd{margin:0;text-align:right;font-weight:650;overflow-wrap:anywhere}
+      #receipt dl div:last-child{display:block;font-size:13px}
+      #receipt dl div:last-child dd{text-align:left;font-weight:500;letter-spacing:.1px}
+      .share-actions{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
+      .share-actions :is(a,button){display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;flex:1 0 42%;font:650 15px system-ui;padding:13px 8px;color:#102d56;background:white;border:1px solid #b8cadd;border-radius:6px}
+      .share-actions [hidden]{display:none}
+      .share-actions #share{background:#102d56;color:white;border-color:#102d56}
+      .share-actions #whatsapp{background:#08764b;color:white;border-color:#08764b}
+      .share-actions :is(a,button):hover{filter:brightness(.94)}
+      #share-note{text-align:center;font-size:14px;min-height:22px;margin:8px 0}
+      .paid #again{display:block;margin:auto;background:none;border:none;color:#0068aa;font-size:15px}
+      .paid #result{display:none}
+      @media(max-width:480px){.paid{margin-top:18px}#receipt dl{margin:0 16px}.receipt-top{padding:20px 10px 16px}#paid-total{font-size:36px}header{padding:12px;gap:7px;font-size:13px}}
+      @media print{body{background:white}header{background:white;color:#102d56}header a,.share-actions,#share-note,.paid #again{display:none}#receipt{break-inside:avoid}}
     </style>
   </head>
   <body>
@@ -138,7 +163,27 @@
         <p id="total"></p>
         <button>Continuar con Mercado Pago</button>
       </form>
-      <p id="summary" hidden></p>
+      <article id="receipt" hidden aria-label="Constancia de pago">
+        <div class="receipt-top">
+          <svg width="60" height="60" viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#e0f6eb"/><circle cx="30" cy="30" r="22" fill="#098354"/><path d="m19 30 7 7 15-15" stroke="white" fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <h1>Pago acreditado</h1><div id="paid-total"></div><div id="paid-date"></div>
+        </div>
+        <dl>
+          <div><dt>Producto</dt><dd id="paid-product"></dd></div>
+          <div><dt>Modalidad</dt><dd id="paid-mode"></dd></div>
+          <div><dt>Procesado por</dt><dd>Mercado Pago</dd></div>
+          <div><dt>N.º de operación</dt><dd id="paid-number"></dd></div>
+          <div><dt>Referencia</dt><dd id="paid-ref"></dd></div>
+        </dl>
+      </article>
+      <div id="sharing" hidden>
+        <div class="share-actions">
+          <button id="share"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="5" cy="12" r="3"/><circle cx="19" cy="5" r="3"/><circle cx="19" cy="19" r="3"/><path d="m8 11 8-5M8 13l8 5"/></svg>Compartir</button>
+          <a id="whatsapp" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+          <button id="copy">Copiar datos</button><button id="print">Imprimir / PDF</button>
+        </div>
+        <p id="share-note" role="status"></p>
+      </div>
       <div id="card" hidden></div>
       <output id="result" aria-live="polite">Cargando…</output>
       <button id="check" hidden>Consultar estado</button>

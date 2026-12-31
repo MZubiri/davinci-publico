@@ -64,6 +64,7 @@ export async function database(mp){
  async function refresh(ref){
  const data=await mp('/v1/payments/search?external_reference='+encodeURIComponent(ref)+'&sort=date_created&criteria=desc&limit=10')
  for(const p of data.results.slice(0,10))await reconcile(p.id)
+ return data.results
  }
  async function syncPending(){
  const batch=await query(`with jobs as (
@@ -75,9 +76,10 @@ export async function database(mp){
  }
  async function status(ref,access){
  if(!(await query("select 1 from orders where ref=$1 and access=$2",[ref,access])).length)return null
- await refresh(ref)
+ const matches=await refresh(ref)
  const row=await find(ref)
- return {state:row.state,price:row.price,program:row.program,ref,payment:row.payment}
+ const approvedAt=matches.find(p=>String(p.id)===row.payment)?.date_approved
+ return {state:row.state,price:row.price,program:row.program,ref,payment:row.payment,approvedAt,mode:row.mode}
  }
  const history=()=>query(view+" where o.state!='ready' order by o.created desc")
  return {syncPending,open,find,status,pay,reconcile,history,close:()=>pool.end()}
