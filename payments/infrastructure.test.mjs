@@ -27,7 +27,7 @@ test('Postgres: cobro y conciliación',{skip:process.env.PGOPTIONS!=='-c search_
  await Promise.all(Array.from({length:20},()=>db.pay(item,family,'attempt')))
  assert.equal(count,1);assert.equal(await db.status(ref,'wrong'),null)
  assert.equal((await db.status(ref,'attempt')).state,'pending')
- price=85.50;await db.reconcile(123)
+ price=85.50;await Promise.all([db.syncPending(),db.syncPending()]);assert.equal((await db.find(ref)).state,"approved")
  assert.equal((await db.status(ref,'attempt')).state,'approved');assert.equal((await db.history()).length,1)
  }finally{await db.close()}
 })

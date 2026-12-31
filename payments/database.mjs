@@ -21,7 +21,7 @@ export async function database(mp){
  CREATE TABLE IF NOT EXISTS students(id uuid primary key,student text not null,guardian text not null,email text not null);
  CREATE TABLE IF NOT EXISTS orders(ref text primary key,product text not null references products, family uuid not null references students,mode text not null,state text not null default 'ready',id text unique,created timestamptz default now());
  CREATE TABLE IF NOT EXISTS payments(payment text primary key,ref text unique not null references orders,state text not null,updated timestamptz default now()); ALTER TABLE payments ADD COLUMN IF NOT EXISTS detail text;`)
- await query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS access text; ALTER TABLE orders ADD COLUMN IF NOT EXISTS checkout text; CREATE UNIQUE INDEX IF NOT EXISTS once_per_attempt ON orders(access)");
+ await query("ALTER TABLE orders ADD COLUMN IF NOT EXISTS access text; ALTER TABLE orders ADD COLUMN IF NOT EXISTS checkout text; ALTER TABLE orders ADD COLUMN IF NOT EXISTS checked timestamptz; CREATE UNIQUE INDEX IF NOT EXISTS once_per_attempt ON orders(access)");
  const view=`select o.ref,o.id,o.mode,o.state,o.product,o.created,p.name as program,p.price,s.student,s.guardian,s.email,t.payment,t.detail from orders o join products p on p.id=o.product join students s on s.id=o.family left join payments t on t.ref=o.ref`
  const find=async ref=>(await query(view+' where o.ref=$1',[ref]))[0]
  async function open(item,b,access){
@@ -61,15 +61,26 @@ export async function database(mp){
  await query("update orders set state='pending',id=$1,checkout=$2 where ref=$3 and state='ready'",[pref.id,pref.init_point,row.ref])
  return {checkout:pref.init_point,ref:row.ref}
  }
+ async function refresh(ref){
+ const data=await mp('/v1/payments/search?external_reference='+encodeURIComponent(ref)+'&sort=date_created&criteria=desc&limit=10')
+ for(const p of data.results.slice(0,10))await reconcile(p.id)
+ }
+ async function syncPending(){
+ const batch=await query(`with jobs as (
+ select ref from orders where state in ('pending','rejected') and created>now()-interval '7 days'
+ and (checked is null or checked<now()-case when created>now()-interval '1 hour' then interval '2 minutes' else interval '1 hour' end)
+ order by checked nulls first,created limit 6 for update skip locked)
+ update orders o set checked=now() from jobs where o.ref=jobs.ref returning o.ref`)
+ return Promise.allSettled(batch.map(r=>refresh(r.ref)))
+ }
  async function status(ref,access){
  if(!(await query("select 1 from orders where ref=$1 and access=$2",[ref,access])).length)return null
- const data=await mp('/v1/payments/search?external_reference='+ref)
- for(const p of data.results.slice(0,5))await reconcile(p.id)
+ await refresh(ref)
  const row=await find(ref)
  return {state:row.state,price:row.price,program:row.program,ref,payment:row.payment}
  }
  const history=()=>query(view+" where o.state!='ready' order by o.created desc")
- return {open,find,status,pay,reconcile,history,close:()=>pool.end()}
+ return {syncPending,open,find,status,pay,reconcile,history,close:()=>pool.end()}
 }
 export async function excel(rows){
  const fields=['created','student','guardian','email','program','mode','price','state','ref','id','payment']

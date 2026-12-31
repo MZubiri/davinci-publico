@@ -44,6 +44,18 @@ if (
 )
   throw Error("Invalid merchant");
 const store = await database(mp);
+// Recover payments even if the browser never returns or the notification was lost.
+let syncing=false;
+async function recover(){
+ if(syncing)return;
+ syncing=true;
+ try{
+ const results=await store.syncPending();
+ if(results.some(r=>r.status==="rejected"))console.warn("Payment reconciliation deferred");
+ }catch{console.warn("Reconciliation unavailable")}finally{syncing=false}
+}
+setInterval(recover,60000).unref();
+void recover();
 const files = new Map(
   ["index.html", "app.js", "supabase.js"].map((name) => [
     name,
