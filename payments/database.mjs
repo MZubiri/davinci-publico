@@ -27,6 +27,32 @@ export function signed(req, key, now = Date.now()) {
     .digest();
   return timingSafeEqual(mac, Buffer.from(parts.v1, "hex"));
 }
+export async function receiveTestOrder(req, body, key, readOrder, save) {
+  if (!signed(req, key)) return 401;
+  const id = new URL(req.url, "https://localhost").searchParams.get("data.id");
+  if (
+    body.type !== "order" ||
+    body.live_mode === true ||
+    !/^ORDTST[A-Z0-9]{10,60}$/.test(id) ||
+    body.data?.id !== id
+  )
+    return 400;
+  const order = await readOrder(id);
+  if (
+    order.id !== id ||
+    Number(order.user_id) !== 3978962756 ||
+    order.country_code !== "PER" ||
+    order.currency !== "PEN"
+  )
+    return 403;
+  await save(
+    id,
+    order.status,
+    order.status_detail,
+    order.last_updated_date || order.created_date,
+  );
+  return 200;
+}
 export function validFamily(b) {
   return (
     (!b.phone ||
@@ -69,6 +95,18 @@ export async function database(mp) {
  CREATE INDEX IF NOT EXISTS attempts_by_ref ON payment_attempts(ref);
  INSERT INTO payment_attempts(payment,ref,state,detail,started,modified)
  SELECT payment,ref,state,detail,'epoch','epoch' FROM payments ON CONFLICT DO NOTHING`);
+  if (process.env.MP_ORDERS_TEST_TOKEN && !process.env.PGOPTIONS)
+    await query(`CREATE SCHEMA IF NOT EXISTS mp_sandbox;
+ CREATE TABLE IF NOT EXISTS mp_sandbox.notifications(
+ id text PRIMARY KEY CHECK(id LIKE 'ORDTST%'),state text NOT NULL,detail text,modified timestamptz NOT NULL,received timestamptz NOT NULL DEFAULT now())`);
+  async function saveTestOrder(id, state, detail, modified) {
+    await query(
+      `INSERT INTO mp_sandbox.notifications AS old(id,state,detail,modified) VALUES($1,$2,$3,$4)
+ ON CONFLICT(id) DO UPDATE SET state=excluded.state,detail=excluded.detail,modified=excluded.modified,received=now()
+ WHERE excluded.modified>=old.modified`,
+      [id, state, detail, modified],
+    );
+  }
   const view = `select o.ref,o.id,o.mode,o.state,o.product,o.created,p.name as program,p.price,s.student,s.guardian,s.email,t.payment,t.detail,a.approved_at from orders o join products p on p.id=o.product join students s on s.id=o.family left join payments t on t.ref=o.ref left join payment_attempts a on a.payment=t.payment`;
   const find = async (ref) => (await query(view + " where o.ref=$1", [ref]))[0];
   async function open(item, b, access) {
@@ -304,6 +342,7 @@ export async function database(mp) {
   const history = () =>
     query(view + " where o.state!='ready' order by o.created desc");
   return {
+    saveTestOrder,
     syncPending,
     open,
     find,

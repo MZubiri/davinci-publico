@@ -1,6 +1,7 @@
 // Sandbox only. Run locally, never bundled into the production image.
 import { chromium } from "playwright";
 import { MercadoPagoConfig, Order } from "mercadopago";
+import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 const {
   MP_ACCESS_TOKEN: accessToken,
@@ -24,6 +25,21 @@ if (
   !expiry
 )
   throw Error("Test credentials required");
+// Local sandbox customer registry. Keep the original signup timestamp on repeat purchases.
+const registry = new DatabaseSync(
+  new URL("../.env.quality.sqlite", import.meta.url),
+);
+registry.exec(
+  "CREATE TABLE IF NOT EXISTS sandbox_buyers(email TEXT PRIMARY KEY,registered_at TEXT NOT NULL)",
+);
+const email = "test_payer@example.com";
+registry
+  .prepare("INSERT OR IGNORE INTO sandbox_buyers VALUES(?,?)")
+  .run(email, new Date().toISOString());
+const buyer = registry
+  .prepare("SELECT * FROM sandbox_buyers WHERE email=?")
+  .get(email);
+registry.close();
 const browser = await chromium.launch({ channel: "chrome" });
 try {
   const page = await browser.newPage();
@@ -99,8 +115,16 @@ try {
         unit_price: "120.00",
       },
     ],
+    // Sandbox diagnostic only: /v1/orders currently rejects this evaluator field in Peru.
+    ...(process.env.MP_TEST_REGISTRATION === "1"
+      ? {
+          additional_info: {
+            payer: { registration_date: buyer.registered_at },
+          },
+        }
+      : {}),
     payer: {
-      email: "test_payer@example.com",
+      email: buyer.email,
       first_name: "Maria",
       last_name: "Prueba",
       identification: { type: "DNI", number: "12345678" },
@@ -153,7 +177,14 @@ try {
       console.error(
         "Sandbox error",
         e.status,
-        body.errors?.map((x) => x.code),
+        body.errors?.map((x) => [
+          x.code,
+          x.details?.map((d) =>
+            String(d)
+              .replace(/[a-zA-Z0-9-]{25,}/g, "***")
+              .slice(0, 260),
+          ),
+        ]),
       );
       process.exitCode = 1;
     }

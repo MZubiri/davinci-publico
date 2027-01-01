@@ -160,3 +160,46 @@ test(
     }
   },
 );
+
+import { receiveTestOrder } from "./database.mjs";
+test("Orders: validar firma, tipo, entorno y vendedor sin confiar en el estado recibido", async () => {
+  const id = "ORDTST0123456789",
+    ts = Date.now();
+  const v = createHmac("sha256", "fixture")
+    .update("id:" + id.toLowerCase() + ";request-id:request;ts:" + ts + ";")
+    .digest("hex");
+  const req = {
+    url: "/?data.id=" + id,
+    headers: {
+      "x-request-id": "request",
+      "x-signature": "ts=" + ts + ",v1=" + v,
+    },
+  };
+  const body = {
+    type: "order",
+    live_mode: false,
+    data: { id, status: "processed" },
+  };
+  const calls = [];
+  const run = (event, key = "fixture", user_id = 3978962756) =>
+    receiveTestOrder(
+      req,
+      event,
+      key,
+      async () => ({
+        id,
+        user_id,
+        country_code: "PER",
+        currency: "PEN",
+        status: "failed",
+      }),
+      (...args) => calls.push(args),
+    );
+  assert.equal(await run(body, "wrong"), 401);
+  assert.equal(await run({ ...body, live_mode: true }), 400);
+  assert.equal(await run({ ...body, data: { id: "other" } }), 400);
+  assert.equal(await run(body, "fixture", 1), 403);
+  assert.equal(await run(body), 200);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][1], "failed");
+});

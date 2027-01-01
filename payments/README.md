@@ -1,4 +1,4 @@
-﻿# Cobros de Grupo Da Vinci
+# Cobros de Grupo Da Vinci
 
 ## Qué mide el panel
 
@@ -17,9 +17,18 @@ Ejecutar node payments/quality.mjs. El script verifica al vendedor de prueba ant
 solicitar un token con los campos seguros de MercadoPago.js V2. No se incluye en producción.
 
 Para medir, usar el ORDTST aprobado de los últimos siete días y guardar el resultado
-mostrado en el panel. No usar el número de operación de una venta real. La prueba
-local no recibe webhooks de Orders ni representa un registro de usuario.
+mostrado en el panel. No usar el número de operación de una venta real. El comprador de prueba se registra localmente una sola vez en .env.quality.sqlite.
+En Webhooks → Prueba seleccionar Order (Mercado Pago), URL
+https://grupodavinci.lat/pagar/notify-orders. El servicio usa MP_ORDERS_TEST_TOKEN
+y MP_ORDERS_WEBHOOK_SECRET (en su ausencia, la firma de la aplicación).
+Verificar que el evento figure en el panel y en mp_sandbox.notifications; los datos de
+prueba no se incluyen en las cobranzas. No cambiar el evento Pagos en Producción.
 No inventar fechas, historial de compra ni identificadores de partners.
+La API /v1/orders de Perú respondió HTTP 400 unsupported_properties para
+additional_info.payer.registration_date: el objeto payer no se admite en additional_info.
+MP_TEST_REGISTRATION=1 permite reproducir el diagnóstico solo con el comprador local
+de prueba. No activarlo para la medición normal hasta que Mercado Pago confirme el esquema.
+La prueba de firma desde el servidor no equivale a recibir un evento del proveedor.
 
 ## Despliegue y verificación
 

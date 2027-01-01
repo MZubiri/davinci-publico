@@ -1,4 +1,5 @@
 import { MercadoPagoConfig, Preference } from "mercadopago";
+import { receiveTestOrder } from "./database.mjs";
 import { catalog as published } from "./catalog.mjs";
 import { activeProducts } from "./orders.mjs";
 import { createServer } from "node:http";
@@ -138,6 +139,22 @@ createServer(async (req, res) => {
       return send(400);
     }
     if (!body || typeof body !== "object") return send(400);
+    if (name === "notify-orders") {
+      const testToken = process.env.MP_ORDERS_TEST_TOKEN;
+      if (!testToken) return send(503);
+      const status = await receiveTestOrder(
+        req,
+        body,
+        process.env.MP_ORDERS_WEBHOOK_SECRET || process.env.MP_WEBHOOK_SECRET,
+        (id) =>
+          request("https://api.mercadopago.com/v1/orders/" + id, {
+            headers: { Authorization: "Bearer " + testToken },
+          }),
+        store.saveTestOrder,
+      );
+      console.info("Orders sandbox webhook", status);
+      return send(status);
+    }
     if (name === "notify") {
       if (!signed(req, process.env.MP_WEBHOOK_SECRET)) return send(401);
       if (++notices > 120) return send(429);
