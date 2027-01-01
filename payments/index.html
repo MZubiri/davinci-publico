@@ -117,7 +117,7 @@
       #choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
       #choice[hidden]{display:none}
       #choice label:last-of-type,#total,#choice button{grid-column:1/-1}
-      #total{font-size:21px;font-weight:750;margin:0 0 18px;color:#0068aa}
+      #total{font-size:21px;font-weight:750;margin:16px 0 18px;color:#0068aa}
       @media(max-width:600px){#choice{grid-template-columns:1fr}header{font-size:14px}}
       .paid{max-width:598px;margin:32px auto;padding:0 16px}
       .paid h1{font-size:23px;margin:0;letter-spacing:-.5px}
@@ -144,6 +144,7 @@
       .paid #result{display:none}
       @media(max-width:480px){.paid{margin-top:18px}#receipt dl{margin:0 16px}.receipt-top{padding:20px 10px 16px}#paid-total{font-size:36px}header{padding:12px;gap:7px;font-size:13px}}
       @media print{body{background:white}header{background:white;color:#102d56}header a,.share-actions,#share-note,.paid #again{display:none}#receipt{break-inside:avoid}}
+      #choice input[type=hidden]{display:none}
       #choice label{min-width:0}
       #program{max-width:100%;text-overflow:ellipsis}
       #choice input,#choice select{min-width:0;font-size:16px}
@@ -171,8 +172,12 @@
         <label>Producto<select id="program" required></select></label
         ><label>Modalidad<select id="mode" required></select></label>
         <label>Nombre del alumno<input id="student" autocomplete="off" maxlength="100" minlength="2" required></label>
-        <label>Nombre del apoderado<input id="guardian" autocomplete="off" maxlength="100" minlength="2" required></label>
+        <label>Celular del apoderado (opcional)<input type="tel" id="phone" autocomplete="tel-national" inputmode="tel" pattern="9[0-9]{8}" placeholder="9 dígitos" maxlength="9"></label>
+        <label>Nombres del apoderado<input id="guardian" autocomplete="given-name" maxlength="49" minlength="2" required></label>
+        <label>Apellidos del apoderado<input id="surname" autocomplete="family-name" maxlength="50" minlength="2" required></label>
+        <input type="hidden" id="deviceId">
         <label>Correo del apoderado<input type="email" id="email" required maxlength="150" autocomplete="off" placeholder="correo@ejemplo.com"></label>
+        <small style="grid-column:1/-1;color:#425b71">Usamos estos datos para identificar la matrícula. Mercado Pago recibe los datos del apoderado y del dispositivo para procesar el pago y prevenir fraude. El cargo se identifica como GRUPO DA VINCI.</small>
         <p id="total"></p>
         <button>Continuar con Mercado Pago</button>
       </form>

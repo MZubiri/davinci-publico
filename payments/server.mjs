@@ -1,3 +1,4 @@
+import { MercadoPagoConfig, Preference } from "mercadopago";
 import { catalog as published } from "./catalog.mjs";
 import { activeProducts } from "./orders.mjs";
 import { createServer } from "node:http";
@@ -24,18 +25,35 @@ async function request(path, options = {}) {
   if (!result.ok) throw Error("HTTP " + result.status);
   return body;
 }
-async function mp(path, payload) {
-  const headers = { Authorization: "Bearer " + secret };
-  if (payload)
-    Object.assign(headers, {
-      "Content-Type": "application/json",
-      "X-Idempotency-Key": payload.external_reference,
+async function mp(path, payload, device) {
+  if (!payload)
+    return request("https://api.mercadopago.com" + path, {
+      headers: { Authorization: "Bearer " + secret },
     });
-  return request("https://api.mercadopago.com" + path, {
-    headers,
-    method: payload ? "POST" : "GET",
-    body: payload ? JSON.stringify(payload) : undefined,
-  });
+  if (path !== "/checkout/preferences") throw Error("Unexpected operation");
+  // The SDK mutates options. Never share an instance across buyers.
+  const client = new Preference(new MercadoPagoConfig({ accessToken: secret }));
+  try {
+    const preference = await client.create({
+      body: payload,
+      requestOptions: {
+        timeout: 18000,
+        maxRetries: 0,
+        idempotencyKey: payload.external_reference,
+        ...(device ? { meliSessionId: device } : {}),
+      },
+    });
+    console.info("Checkout preference created", {
+      deviceAttached: Boolean(device),
+    });
+    return preference;
+  } catch (error) {
+    console.warn(
+      "Checkout preference unavailable",
+      Number(error.status) || "network",
+    );
+    throw error;
+  }
 }
 const user = await mp("/users/me");
 if (
@@ -151,6 +169,12 @@ createServer(async (req, res) => {
         const row = await store.status(body.ref, body.access);
         return row ? send(200, row) : send(404);
       }
+      if (
+        typeof body.firstName !== "string" ||
+        typeof body.lastName !== "string"
+      )
+        return send(400);
+      body.guardian = body.firstName.trim() + " " + body.lastName.trim();
       if (!validFamily(body) || !modes.includes(body.mode)) return send(400);
       const item = (await catalog()).find((p) => p.id === body.product);
       if (!item) return send(409);

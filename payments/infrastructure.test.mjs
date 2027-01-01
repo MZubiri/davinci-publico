@@ -6,11 +6,15 @@ import { createHmac } from "node:crypto";
 const family = {
   student: "Alumno Prueba",
   guardian: "Adulto Prueba",
+  firstName: "Adulto",
+  lastName: "Prueba",
   email: "prueba@example.com",
   mode: "Virtual",
 };
 test("familia y excel", async () => {
   assert.ok(validFamily(family));
+  assert.ok(!validFamily({ ...family, device: "invalid\nheader" }));
+  assert.ok(!validFamily({ ...family, lastName: "" }));
   assert.ok(!validFamily({ ...family, email: "bad" }));
   const bytes = await excel([
     { ...family, created: new Date(), price: "85.50" },
@@ -41,6 +45,12 @@ test(
       price = 1;
     const db = await database(async (path, payload) => {
       if (payload) {
+        assert.equal(payload.payer.surname, "Prueba");
+        assert.equal(payload.payer.name, "Adulto");
+        assert.equal(payload.items[0].category_id, "learnings");
+        assert.equal(payload.items[0].quantity, 1);
+        assert.equal(payload.items[0].unit_price, 85.5);
+        assert.equal(payload.statement_descriptor, "GRUPO DA VINCI");
         count++;
         ref = payload.external_reference;
         return {

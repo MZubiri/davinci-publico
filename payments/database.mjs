@@ -29,7 +29,12 @@ export function signed(req, key, now = Date.now()) {
 }
 export function validFamily(b) {
   return (
-    [b.student, b.guardian].every(
+    (!b.phone ||
+      (typeof b.phone === "string" && /^9[0-9]{8}$/.test(b.phone))) &&
+    (!b.device ||
+      (typeof b.device === "string" &&
+        /^[a-zA-Z0-9._:-]{1,512}$/.test(b.device))) &&
+    [b.student, b.guardian, b.firstName, b.lastName].every(
       (x) =>
         typeof x === "string" && /^[\p{L}\p{M} .'-]{2,100}$/u.test(x.trim()),
     ) &&
@@ -195,28 +200,39 @@ export async function database(mp) {
     if (!claim) return { processing: true };
     try {
       const url = "https://grupodavinci.lat/pagar/?ref=" + row.ref;
-      const pref = await mp("/checkout/preferences", {
-        external_reference: row.ref,
-        items: [
-          {
-            id: item.id,
-            title: item.name.slice(0, 120),
-            quantity: 1,
-            currency_id: "PEN",
-            unit_price: Number(item.price),
+      const pref = await mp(
+        "/checkout/preferences",
+        {
+          external_reference: row.ref,
+          items: [
+            {
+              id: item.id,
+              title: item.name.slice(0, 120),
+              quantity: 1,
+              category_id: "learnings",
+              currency_id: "PEN",
+              unit_price: Number(item.price),
+            },
+          ],
+          statement_descriptor: "GRUPO DA VINCI",
+          payer: {
+            email: b.email.trim(),
+            name: b.firstName.trim(),
+            surname: b.lastName.trim(),
+            ...(b.phone ? { phone: { area_code: "51", number: b.phone } } : {}),
           },
-        ],
-        payer: { email: b.email.trim() },
-        back_urls: { success: url, pending: url, failure: url },
-        auto_return: "approved",
-        notification_url:
-          "https://grupodavinci.lat/pagar/notify?source_news=webhooks",
-        expires: true,
-        expiration_date_from: row.created.toISOString(),
-        expiration_date_to: new Date(
-          row.created.getTime() + 1800000,
-        ).toISOString(),
-      });
+          back_urls: { success: url, pending: url, failure: url },
+          auto_return: "approved",
+          notification_url:
+            "https://grupodavinci.lat/pagar/notify?source_news=webhooks",
+          expires: true,
+          expiration_date_from: row.created.toISOString(),
+          expiration_date_to: new Date(
+            row.created.getTime() + 1800000,
+          ).toISOString(),
+        },
+        b.device,
+      );
       if (
         !pref.id ||
         !/^https:\/\/www\.mercadopago\.com\.pe\//.test(pref.init_point)
